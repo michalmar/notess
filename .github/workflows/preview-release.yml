@@ -69,6 +69,7 @@ jobs:
           asset="build/Notess-${version}-${BUILD_NUMBER}-arm64.dmg"
           asset_name="$(basename "$asset")"
           checksum="$(shasum -a 256 "$asset" | awk '{print $1}')"
+          committed_at="$(git show -s --format=%cI "$GITHUB_SHA")"
           built_at="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
           notes=build/preview-notes.md
 
@@ -77,6 +78,7 @@ jobs:
 
           - App version: $version (build $BUILD_NUMBER)
           - Commit: [$GITHUB_SHA](https://github.com/$GH_REPO/commit/$GITHUB_SHA)
+          - Committed: $committed_at
           - Built: $built_at
 
           Download **$asset_name**, open it, and drag Notess into Applications.
@@ -87,16 +89,18 @@ jobs:
           SHA-256 ($asset_name): \`$checksum\`
           EOF
 
-          release_id="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+          previous_release_id="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
               --jq '.[] | select(.tag_name == "main-preview") | .id')"
-          if [[ -z "$release_id" ]]; then
-              release_id="$(gh api --method POST "repos/$GH_REPO/releases" \
-                  -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
-                  -f name="Notess main preview" -F draft=true -F prerelease=true --jq '.id')"
-          fi
+          staging_tag="main-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          release_id="$(gh api --method POST "repos/$GH_REPO/releases" \
+              -f tag_name="$staging_tag" -f target_commitish="$GITHUB_SHA" \
+              -f name="Notess main preview" -F draft=true -F prerelease=true --jq '.id')"
 
-          # Upload a uniquely named asset before changing the previous working release.
-          gh release upload "$tag" "$asset"
+          # Stage the replacement before removing the previous working download.
+          if ! gh release upload "$staging_tag" "$asset"; then
+              gh api --method DELETE "repos/$GH_REPO/releases/$release_id"
+              exit 1
+          fi
 
           tag_ref="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" \
               --jq '.[] | select(.ref == "refs/tags/main-preview") | .ref')"
@@ -108,16 +112,13 @@ jobs:
                   -f sha="$GITHUB_SHA" -F force=true
           fi
 
-          gh release edit "$tag" --title "Notess main preview" --notes-file "$notes" \
-              --draft=false --prerelease --latest=false
-
-          gh api --paginate "repos/$GH_REPO/releases/$release_id/assets?per_page=100" \
-              --jq '.[] | [.id, .name] | @tsv' |
-          while IFS=$'\t' read -r asset_id previous_name; do
-              if [[ "$previous_name" == Notess-*-arm64.dmg && "$previous_name" != "$asset_name" ]]; then
-                  gh api --method DELETE "repos/$GH_REPO/releases/assets/$asset_id"
-              fi
-          done
+          # A fresh release object gives GitHub the current publication date.
+          if [[ -n "$previous_release_id" ]]; then
+              gh api --method DELETE "repos/$GH_REPO/releases/$previous_release_id"
+          fi
+          gh api --method PATCH "repos/$GH_REPO/releases/$release_id" \
+              -f tag_name="$tag" -F body=@"$notes" -F draft=false \
+              -F prerelease=true -f make_latest=false
 
           echo "Published [$asset_name](https://github.com/$GH_REPO/releases/tag/$tag) from $GITHUB_SHA." \
               >> "$GITHUB_STEP_SUMMARY"

@@ -5,10 +5,14 @@ A native macOS Markdown journal: every day gets one **Daily Entry** in a user-ch
 ## Requirements
 
 - macOS 15 or later
-- Apple Silicon (M1 or later) for downloaded preview builds
+- Apple Silicon (M1 or later) for downloaded builds
 - Xcode 26.3+ toolchain (Swift 6), only when building from source
 
-## Install a preview
+## Install
+
+Download a versioned build from the [latest stable release](https://github.com/michalmar/notess/releases/latest). Stable releases and previews use the same installation steps below; neither requires Xcode, and both are ad-hoc-signed without Apple notarization.
+
+### Install a preview
 
 Download the DMG from the [main preview release](https://github.com/michalmar/notess/releases/tag/main-preview). These are development snapshots, not stable releases. Installing a preview does not require Xcode.
 
@@ -16,9 +20,20 @@ Download the DMG from the [main preview release](https://github.com/michalmar/no
 2. Drag **Notess** onto **Applications**. When updating, quit Notess before replacing the existing app.
 3. Eject the disk image and open Notess from Applications.
 
-**First launch:** previews are ad-hoc-signed, not signed with an Apple Developer ID or notarized by Apple. macOS may block the app because it cannot verify the developer or check it for malicious software. Only if you trust this download, try opening it, then go to **System Settings → Privacy & Security → Open Anyway** and confirm. See [Apple's guidance for apps downloaded outside the App Store](https://support.apple.com/en-us/102445). Do not disable Gatekeeper globally or override a warning that the app contains malware or has been damaged.
+**First launch:** downloaded builds are ad-hoc-signed, not signed with an Apple Developer ID or notarized by Apple. macOS may block the app because it cannot verify the developer or check it for malicious software. Only if you trust this download, try opening it, then go to **System Settings → Privacy & Security → Open Anyway** and confirm. See [Apple's guidance for apps downloaded outside the App Store](https://support.apple.com/en-us/102445). Do not disable Gatekeeper globally or override a warning that the app contains malware or has been damaged.
 
-To update, download and install the new preview the same way; there is no in-app automatic updater. Replacing the app does not replace your Vault.
+To update, download and install the new stable release or preview the same way; there is no in-app automatic updater. Replacing the app does not replace your Vault.
+
+### How stable releases are published
+
+To cut a release, bump `CFBundleShortVersionString` in `Support/Info.plist`, commit the change and merge it into `main`. Tag that merged commit as `vX.Y.Z`, matching the plist version exactly, and push the tag. For version 0.2.0, run these commands with the intended release commit checked out:
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The [Versioned release workflow](.github/workflows/release.yml) runs on pushed `v*` tags and rejects a tag/version mismatch before building. It uses the same test steps, timeouts and verified Apple Silicon DMG build as the preview workflow below, then publishes a non-prerelease named **Notess X.Y.Z** with the DMG and marks it as the latest stable release. Notes record the source commit, commit date, build date and DMG SHA-256. Published version tags are not moved; use a new version for the next release.
 
 ### How previews are published
 
@@ -26,9 +41,9 @@ The [Main preview workflow](.github/workflows/preview-release.yml) runs on every
 
 The tests are compiled in a separate step (eight-minute timeout), so the six-minute test timeout covers only running them; the job has a twenty-minute timeout. Runs are serialized with up to 100 pending runs rather than replacing waiting pushes. The tag moves to the published commit. Failed tests or packaging leave the previous download available; runs for commits that are no longer at the tip of `main` skip publication.
 
-The app version comes from `Support/Info.plist`. CI stamps only the packaged app's build number as `<workflow run number>.<run attempt>`; it does not commit version changes. Release notes identify the source commit, build date and DMG SHA-256. A new uniquely named DMG is uploaded before older preview DMGs are removed, so a failed upload does not delete the working download.
+The app version comes from `Support/Info.plist`. CI stamps only the packaged app's build number as `<workflow run number>.<run attempt>`; it does not commit version changes. Release notes identify the source commit, commit date, build date and DMG SHA-256. The replacement DMG is uploaded to a temporary draft before the previous preview release is deleted, so a failed upload does not delete the working download. The draft is then published as a fresh `main-preview` release, giving GitHub the real publication date instead of retaining the first preview's date. The download URL stays the same; there is a brief replacement window between deletion and publication.
 
-The workflow uses GitHub's automatic `GITHUB_TOKEN` with repository-content write permission; no Apple signing credentials are required. Stable-release automation and Developer ID signing/notarization are not configured.
+Both workflows use GitHub's automatic `GITHUB_TOKEN` with repository-content write permission; no Apple signing credentials are required. Developer ID signing/notarization is not configured.
 
 ## Build, test and run
 
