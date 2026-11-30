@@ -238,8 +238,11 @@ struct TaskDueDateChipTests {
 
     @Test("chips follow their dates through wrapping, resizing and scrolling with no stale chips", arguments: [7.5, 15.0, 30.0])
     func wrappingAndScrolling(size: Double) throws {
+        // Short Tasks keep their date on one line at every size that expects
+        // chips, whatever the system font's metrics; long ones wrap theirs.
         let line = "- [ ] 🧠 žluťoučký kůň " + String(repeating: "dlouhý text ", count: 5) + "📅 2026-11-06 a dál"
-        let source = (0..<40).map { "\(line) \($0)" }.joined(separator: "\n") + "\nkonec"
+        let source = (0..<80).map { $0.isMultiple(of: 2) ? "- [ ] \($0) 📅 2026-11-06" : "\(line) \($0)" }
+            .joined(separator: "\n") + "\nkonec"
         let editor = try CheckboxEditor(source, width: 300)
         editor.textView.markdownStyle = MarkdownEditorStyle(fontName: "System", fontSize: size)
         editor.textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
@@ -276,7 +279,7 @@ struct TaskDueDateChipTests {
         editor.layout()
         check()
 
-        let last = string.range(of: " 39", options: .backwards)
+        let last = string.range(of: " 79", options: .backwards)
         editor.textView.scrollRangeToVisible(last)
         editor.layout()
         check()
