@@ -17,7 +17,7 @@ jobs:
   preview:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: write
     env:
@@ -34,9 +34,14 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # Compile separately so the test timeout bounds only running the tests.
+      - name: Build tests
+        timeout-minutes: 8
+        run: swift build --build-tests
+
       - name: Test
-        timeout-minutes: 5
-        run: swift test --no-parallel
+        timeout-minutes: 6
+        run: swift test --skip-build --no-parallel
 
       - name: Test app manager canvas
         timeout-minutes: 1
