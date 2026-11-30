@@ -11,6 +11,7 @@ import test from "node:test";
 import { createManager, nextBuildNumber, run } from "./manager.mjs";
 
 const infoPlist = await readFile(new URL("../../../Support/Info.plist", import.meta.url), "utf8");
+const appVersion = infoPlist.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/)[1];
 const builder = `#!/bin/bash
 set -euo pipefail
 app="$OUTPUT_DIR/Notess.app"
@@ -133,7 +134,7 @@ test("builds remote main, preserves dirty checkout, and tracks the installed sou
     assert.equal(initial.latestRevision, f.revision);
     assert.equal(initial.updateAvailable, true);
     const installed = await build(manager);
-    assert.deepEqual(installed.installed, { build: "1", version: "0.1.0", revision: f.revision });
+    assert.deepEqual(installed.installed, { build: "1", version: appVersion, revision: f.revision });
     await run("/usr/bin/codesign", ["--verify", "--strict", f.appPath]);
     assert.equal((await f.git("status", "--porcelain")).stdout, before);
     assert.equal((await f.git("rev-parse", "HEAD")).stdout, f.revision);
