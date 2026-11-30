@@ -100,7 +100,6 @@ public struct ImagePreviewOverlay: View {
     private let content: ImagePreviewContent
     private let onDismiss: () -> Void
     @State private var browsed: (contentID: UUID, index: Int)?
-    @FocusState private var isCloseButtonFocused: Bool
 
     public init(content: ImagePreviewContent, onDismiss: @escaping () -> Void) {
         self.content = content
@@ -141,6 +140,13 @@ public struct ImagePreviewOverlay: View {
             ZStack(alignment: .topTrailing) {
                 Color.black.opacity(0.82)
                     .ignoresSafeArea()
+
+                PreviewKeyFocus(
+                    onPrevious: { show(index - 1) },
+                    onNext: { show(index + 1) },
+                    onDismiss: onDismiss
+                )
+                .frame(width: 0, height: 0)
 
                 Group {
                     if let image {
@@ -188,17 +194,55 @@ public struct ImagePreviewOverlay: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.cancelAction)
-                .focused($isCloseButtonFocused)
                 .padding(20)
             }
         }
         .onExitCommand(perform: onDismiss)
-        .onAppear {
-            isCloseButtonFocused = true
-        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Zvětšený náhled obrázku")
     }
+}
+
+/// Takes keyboard focus from the editor while the preview is shown, so arrow
+/// keys browse and Escape dismisses even when macOS Keyboard Navigation is
+/// off and SwiftUI cannot focus the preview's buttons.
+private struct PreviewKeyFocus: NSViewRepresentable {
+    let onPrevious: () -> Void
+    let onNext: () -> Void
+    let onDismiss: () -> Void
+
+    func makeNSView(context: Context) -> PreviewKeyView {
+        PreviewKeyView()
+    }
+
+    func updateNSView(_ view: PreviewKeyView, context: Context) {
+        view.onPrevious = onPrevious
+        view.onNext = onNext
+        view.onDismiss = onDismiss
+    }
+}
+
+final class PreviewKeyView: NSView {
+    var onPrevious: (() -> Void)?
+    var onNext: (() -> Void)?
+    var onDismiss: (() -> Void)?
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        setAccessibilityElement(false)
+        // Synchronously, so the editor cannot keep focus behind the preview.
+        window?.makeFirstResponder(self)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        interpretKeyEvents([event])
+    }
+
+    override func moveLeft(_ sender: Any?) { onPrevious?() }
+    override func moveRight(_ sender: Any?) { onNext?() }
+    override func cancelOperation(_ sender: Any?) { onDismiss?() }
 }
 
 /// The enlarged image, drawn by AppKit to fill the frame the overlay fits it in.

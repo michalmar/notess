@@ -239,7 +239,9 @@ public final class MarkdownTextView: NSTextView {
         }
         let wasShowing = !tagCompleter.visibleRows.isEmpty
         tagCompleter.dismiss()
-        if !wasShowing { super.cancelOperation(sender) }
+        // NSTextView does not implement cancelOperation(_:), so calling super
+        // raises; pass Escape up the responder chain as if unhandled here.
+        if !wasShowing { nextResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
     }
 
     @MainActor

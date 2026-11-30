@@ -592,6 +592,14 @@ struct MarkdownTextViewTagCompletionTests {
         #expect(rows == ["#acme", "#acme-2026", "#akce"])
     }
 
+    @Test("Escape with no list open leaves the text unchanged and passes Escape on")
+    func escapeWithoutList() {
+        load("#a‸")
+        command(#selector(NSResponder.cancelOperation(_:)))
+        #expect(rows.isEmpty)
+        #expect(marked == "#a‸")
+    }
+
     @Test("moving the caret, selecting, losing focus or loading another note closes the list")
     func dismissals() async {
         load("‸")
