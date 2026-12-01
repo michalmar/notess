@@ -62,6 +62,10 @@ _Avoid_: Unsorted Tags, orphan Tags
 A `[[Note]]` reference to another note by its file name, optionally to one of its headings with `[[Note#Heading]]`, or a `[[#Heading]]` reference to a heading in the note containing the link. The note is found by file name anywhere in the Vault, ignoring case; duplicate names resolve by the rule documented on `WikiLinkResolver`.
 _Avoid_: Internal link, backlink (a backlink is a wiki-link seen from its target)
 
+**Note Link**:
+A reference usable outside Notess that opens a particular note, optionally at a heading of any level, in its Vault on the same Mac. It refers to the same destination after note moves or renames and heading renames; it neither publishes the note nor grants access to it.
+_Avoid_: Section Link, shared link, Wiki-link
+
 **Image Gallery**:
 The ordered collection of all image occurrences in one note's current text, including unsaved edits, independent of heading boundaries, folded content or what the editor shows. Each insertion is its own occurrence, even of a repeated image; image-like text in code is none. The enlarged preview opens it at the clicked occurrence and browses it without wrapping. Unlike a Section, it is not bounded by headings. The Tag Timeline is an intentional exception: its gallery contains only the displayed tagged Section, but breadcrumbs retain the enclosing headings from the saved source note.
 _Avoid_: Album, slideshow, H1 gallery
@@ -69,7 +73,7 @@ _Avoid_: Album, slideshow, H1 gallery
 ### Second brain
 
 **Brain Note**:
-A note written and maintained solely by the Agent, capturing facts about one Entity distilled from the user's notes.
+A note whose content is written and maintained solely by the Agent, capturing facts about one Entity distilled from the user's notes.
 _Avoid_: Wiki page, summary, knowledge note
 
 **Citation**:
