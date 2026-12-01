@@ -282,6 +282,40 @@ struct AppModelCrossVaultNoteLinkTests {
         #expect(model.vault?.rootURL == setup.work)
         #expect(model.errorMessage?.contains("ve Vaultu není") == true)
     }
+
+    @Test("a heading missing from the other Vault's note is reported before asking to switch")
+    func missingHeadingInOtherVault() throws {
+        let fixture = try CrossVaultFixture()
+        let home = try fixture.makeVault("Home")
+        let work = try fixture.makeVault("Work")
+        try fixture.write("# Idea\n\n## Target\nbody\n", to: "Idea.md", in: home)
+        try fixture.write("# Plan\n", to: "Plan.md", in: work)
+        let first = fixture.makeModel(opening: home)
+        let note = try #require(first.openExistingNote(relativePath: "Idea.md"))
+        let range = try #require(HeadingSection.split(note.text).last?.headingRange)
+        first.copyHeadingLink(documentID: note.id, headingRange: range)
+        first.confirmNoteLinkCopy()
+        let copied = try #require(fixture.clipboard.last)
+        let link = try #require(URL(string: copied))
+        first.chooseVault(at: work)
+        let withoutHeading = try fixture.read("Idea.md", in: home)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("## Target") }
+            .joined(separator: "\n")
+        try fixture.write(withoutHeading, to: "Idea.md", in: home)
+        let model = fixture.makeModel(opening: work)
+        let plan = try #require(model.openExistingNote(relativePath: "Plan.md"))
+        plan.text += "unsaved\n"
+
+        model.openNoteLink(link)
+
+        #expect(model.noteLinkVaultSwitch == nil)
+        #expect(model.vault?.rootURL == work)
+        #expect(model.document === plan)
+        #expect(plan.text == "# Plan\nunsaved\n")
+        #expect(model.errorMessage?.contains(HeadingIdentity.Failure.missing.localizedDescription) == true)
+        #expect(try fixture.read("Idea.md", in: home) == withoutHeading)
+    }
 }
 
 /// Home holds a linked note; Work, chosen last, holds Plan.md.

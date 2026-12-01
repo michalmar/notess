@@ -156,11 +156,18 @@ extension AppModel {
     }
 
     /// The other Vault is not open, so its saved notes are all there is: check
-    /// them before asking, so a switch never ends at a missing note.
+    /// them, and the linked heading, before asking, so a switch never ends at
+    /// a missing destination.
     private func ensureLinkedNoteExists(_ link: NoteLink, in target: Vault) throws {
         let paths = target.savedNotePaths(withIdentity: link.noteID)
         guard !paths.isEmpty else { throw NoteLinkFailure.missingNote }
         guard paths.count == 1 else { throw NoteLinkFailure.ambiguous(paths) }
+        guard let headingID = link.headingID else { return }
+        let fileURL = target.rootURL.appending(path: paths[0], directoryHint: .notDirectory)
+        guard case .content(let text) = NoteDocument.readDiskState(at: fileURL) else {
+            throw NoteLinkFailure.unreadable
+        }
+        _ = try HeadingIdentity.resolve(headingID, in: text)
     }
 
     private func switchVault(to target: Vault, following link: NoteLink) throws {
