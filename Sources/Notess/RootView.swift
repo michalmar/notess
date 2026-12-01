@@ -250,6 +250,9 @@ struct RootView: View {
         if confirmation.savesUnsavedChanges {
             message += " Uloží se přitom i současné neuložené změny poznámky."
         }
+        if confirmation.isBrainNote {
+            message += " Brain Note zůstane jen pro čtení. Notess uloží pouze metadata odkazu; její obsah dál spravuje Agent."
+        }
         return message
     }
 

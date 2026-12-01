@@ -45,6 +45,21 @@ public enum BrainInstructions {
         return name
     }
 
+    static let noteLinkPreservationRule = """
+    **Preserve Note Link identities.** Before rewriting a Brain Note, read its current Markdown. \
+    Retain its top-level YAML front matter `notess-id: <uuid>` and each surviving H1-H6 heading's \
+    trailing `<!-- notess-id: <uuid> -->` on that heading's ATX line. Keep the same identities \
+    when renaming or moving the note, or renaming, reordering or changing the level of a retained \
+    heading; preserve other front matter such as aliases. These are local navigation metadata, \
+    not facts or Citations. When removing a heading, remove its identity too: a new heading, \
+    even with the same title, is a different destination and must not inherit it. Never strip \
+    surviving identities, generate replacement identities, infer missing identities from names \
+    or titles, or silently repair duplicate or malformed identities. If existing metadata is \
+    ambiguous or malformed, leave that Brain Note unchanged and report the problem. A Brain Note \
+    with no facts may still be emptied completely for deletion. This does not grant writes \
+    outside `_brain/` or permission to change `_brain/AGENTS.md`.
+    """
+
     public static let defaultContent = """
     # Instructions for the Agent
 
@@ -72,6 +87,7 @@ public enum BrainInstructions {
        fact claims, remove that fact. Remove a Brain Note once it has no facts left.
     8. **Write facts, not copies.** Be concise and neutral; state only what the notes say.
        Write in the language of the source notes.
+    9. \(noteLinkPreservationRule)
 
     ## Entity types
 

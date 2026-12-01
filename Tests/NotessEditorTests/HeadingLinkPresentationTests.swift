@@ -61,11 +61,11 @@ struct HeadingLinkPresentationTests {
         #expect(view.string == text)
     }
 
-    @Test("context menu copies the clicked heading, not the caret's heading", arguments: [
+    @Test("editable and read-only context menus copy the clicked heading, not the caret's heading", arguments: [
         "# Target", "## Target", "### Target", "#### Target", "##### Target", "###### Target",
         "Target\n====", "Target\n----",
-    ])
-    func contextMenuTarget(_ heading: String) throws {
+    ], [false, true])
+    func contextMenuTarget(_ heading: String, _ readOnly: Bool) throws {
         let scroll = MarkdownTextViewFactory.makeScrollView()
         let view = try #require(scroll.documentView as? MarkdownTextView)
         let window = NSWindow(
@@ -75,6 +75,7 @@ struct HeadingLinkPresentationTests {
         window.isReleasedWhenClosed = false
         window.contentView = scroll
         defer { window.close() }
+        view.isEditable = !readOnly
         view.string = "# Caret\nbody\n\n\(heading)\nbody\n"
         var copied: NSRange?
         view.onCopyHeadingLink = { copied = $0 }
@@ -92,6 +93,7 @@ struct HeadingLinkPresentationTests {
         let item = try #require(menu.items.first { $0.title == "Kopírovat odkaz na nadpis" })
         #expect(NSApp.sendAction(try #require(item.action), to: item.target, from: item))
         #expect(copied == target)
+        #expect(view.isEditable == !readOnly)
         #expect(view.string == "# Caret\nbody\n\n\(heading)\nbody\n")
     }
 }

@@ -329,6 +329,10 @@ final class AppModel {
         // Exactly the files this save wrote are the user's, not the Agent's.
         defer { acceptUserWriteDuringBrainRun(of: document) }
         try document.save()
+        refreshAfterSave(document)
+    }
+
+    func refreshAfterSave(_ document: NoteDocument) {
         refreshTree()
         updateSearchIndex(forSaved: document)
         persistTabs()

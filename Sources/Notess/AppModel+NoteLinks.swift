@@ -22,6 +22,7 @@ struct NoteLinkConfirmation: Identifiable, Equatable {
     let createsVaultIdentity: Bool
     /// The note's current unsaved edits will be saved along with the metadata.
     let savesUnsavedChanges: Bool
+    var isBrainNote = false
     var heading: HeadingLinkSelection? = nil
     var savesHeadingDestination = false
 }
@@ -40,10 +41,9 @@ enum NoteLinkClipboard {
 }
 
 extension AppModel {
-    /// Copy Note Link is offered for notes the user can edit: not Brain Notes.
+    /// Brain Notes allow identity metadata management, not ordinary editing.
     func canCopyNoteLink(_ source: NoteLinkSource) -> Bool {
-        guard let target = try? noteLinkTarget(for: source) else { return false }
-        return !target.isReadOnly
+        (try? noteLinkTarget(for: source)) != nil
     }
 
     /// Copies a durable link to the note. When the note or the Vault has no
@@ -73,6 +73,7 @@ extension AppModel {
                     addsNoteIdentity: plan.addsNoteIdentity,
                     createsVaultIdentity: plan.vaultID == nil,
                     savesUnsavedChanges: plan.needsNoteSave && plan.target.document?.hasUnsavedChanges == true,
+                    isBrainNote: plan.target.isReadOnly,
                     heading: heading,
                     savesHeadingDestination: plan.needsHeadingSave
                 )
@@ -167,7 +168,6 @@ extension AppModel {
     private func noteLinkCopyPlan(for source: NoteLinkSource, heading: HeadingLinkSelection? = nil) throws -> CopyPlan {
         guard let vault else { throw NoteLinkFailure.noVault }
         let target = try noteLinkTarget(for: source)
-        guard !target.isReadOnly else { throw NoteLinkFailure.readOnly }
         let vaultID = try vault.identity()
 
         let saved: NoteIdentity.Lookup
@@ -231,6 +231,9 @@ extension AppModel {
                 headingID = id
             }
         }
+        if target.isReadOnly, (!isSaved || !headingSaved), target.document?.hasUnsavedChanges == true {
+            throw NoteDocument.LinkIdentityError.contentChanged
+        }
         return CopyPlan(
             target: target, vaultID: vaultID, noteID: noteID,
             needsNoteSave: !isSaved || !headingSaved, addsNoteIdentity: !isSaved,
@@ -243,7 +246,17 @@ extension AppModel {
     private func saveIdentity(
         _ noteID: UUID, headingID: UUID?, heading: HeadingLinkSelection?, of target: NoteLinkTarget
     ) throws {
-        let document = try target.document ?? NoteDocument.open(fileURL: target.fileURL, newFileContent: "")
+        let document = try target.document ?? NoteDocument.open(
+            fileURL: target.fileURL, newFileContent: "", isReadOnly: target.isReadOnly
+        )
+        if document.isReadOnly {
+            defer { acceptUserWriteDuringBrainRun(of: document) }
+            try document.saveLinkIdentity(
+                noteID: noteID, heading: heading.flatMap { selection in headingID.map { ($0, selection.range) } }
+            )
+            refreshAfterSave(document)
+            return
+        }
         let original = document.text
         var updated = original
         if let heading, let headingID,
@@ -379,7 +392,6 @@ enum NoteLinkFailure: LocalizedError, Equatable {
     case ambiguousVault([String])
     case notTheLinkedVault(String, VaultLookup.Reason)
     case ambiguous([String])
-    case readOnly
     case unreadable
     case malformedIdentity
     case unsavedIdentityChange
@@ -398,8 +410,6 @@ enum NoteLinkFailure: LocalizedError, Equatable {
             "Složka \(path) \(reason.explanation), není to Vault tohoto odkazu. Notess ji nepoužil."
         case .ambiguous(let names):
             "Stejnou identitu notess-id má víc poznámek (\(names.sorted().joined(separator: ", "))). Ponech ji jen v jedné z nich."
-        case .readOnly:
-            "Odkaz na Brain Note zatím nelze zkopírovat."
         case .unreadable:
             "Soubor poznámky se nepodařilo přečíst."
         case .malformedIdentity:

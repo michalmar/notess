@@ -683,20 +683,229 @@ struct AppModelNoteLinkTests {
         #expect(try fixture.read("Idea.md") == "# Idea\n")
     }
 
-    @Test("Brain Notes offer no Copy Note Link")
-    func brainNotesCannotBeCopied() throws {
+    @Test("copy then follow a Brain Note changes only identity metadata and never enables ordinary saves",
+          arguments: [false, true])
+    func brainNoteCopyAndFollow(_ fromSidebar: Bool) throws {
         let fixture = try NoteLinkFixture()
-        try fixture.write("# Alice\n", to: "_brain/People/Alice.md")
+        let original = "---\naliases: [Al]\n---\n# Alice\n\n- A fact. [[Idea#Meeting]]\n"
+        let path = "_brain/People/Alice.md"
+        try fixture.write(original, to: path)
         try fixture.write("# Idea\n", to: "Idea.md")
         let model = fixture.makeModel()
-        let alice = try #require(model.openExistingNote(relativePath: "_brain/People/Alice.md"))
+        let alice: NoteDocument? = fromSidebar ? nil : model.openExistingNote(relativePath: path)
+        if !fromSidebar { try #require(alice != nil) }
+        let source = alice.map { NoteLinkSource.document($0.id) } ?? .file(relativePath: path)
+        _ = model.openExistingNote(relativePath: "Idea.md")
 
-        #expect(!model.canCopyNoteLink(.document(alice.id)))
-        #expect(!model.canCopyNoteLink(.file(relativePath: "_brain/People/Alice.md")))
-        #expect(model.canCopyNoteLink(.file(relativePath: "Idea.md")))
-        model.copyNoteLink(documentID: alice.id)
+        #expect(model.canCopyNoteLink(source))
+        model.copyNoteLink(source)
+        let confirmation = try #require(model.noteLinkConfirmation)
+        #expect(confirmation.addsNoteIdentity)
+        #expect(!confirmation.savesUnsavedChanges)
         #expect(fixture.clipboard.isEmpty)
-        #expect(try fixture.read("_brain/People/Alice.md") == "# Alice\n")
+        #expect(try fixture.read(path) == original)
+        model.confirmNoteLinkCopy()
+        let url = try fixture.copiedLink()
+        let link = try NoteLink(url: url)
+        let saved = try fixture.read(path)
+        #expect(saved == original.replacingOccurrences(
+            of: "aliases: [Al]\n", with: "aliases: [Al]\nnotess-id: \(NoteIdentity.format(link.noteID))\n"
+        ))
+
+        model.openNoteLink(url)
+
+        #expect(model.errorMessage == nil)
+        let opened = try #require(model.document)
+        #expect(opened.fileURL == fixture.url(path))
+        if let alice { #expect(opened === alice) }
+        #expect(opened.isReadOnly)
+        #expect(!opened.hasUnsavedChanges)
+        #expect(throws: (any Error).self) { try opened.save() }
+        #expect(try fixture.read(path) == saved)
+    }
+
+    @Test("Brain Note heading links add only metadata and reuse current text without starting an Agent",
+          arguments: 1...6)
+    func brainHeadingCopyAndFollow(_ level: Int) throws {
+        let fixture = try NoteLinkFixture()
+        let heading = String(repeating: "#", count: level) + " Target"
+        let original = "---\naliases: [Al]\n---\n\(heading)\n\n- A fact. [[Idea#Meeting]]\n"
+        let path = "_brain/People/Alice.md"
+        try fixture.write(original, to: path)
+        try fixture.write("# Other\n", to: "Other.md")
+        let model = fixture.makeModel()
+        let alice = try #require(model.openExistingNote(relativePath: path))
+        let range = try #require(HeadingSection.split(alice.text).last?.headingRange)
+        _ = model.openExistingNote(relativePath: "Other.md")
+
+        model.copyHeadingLink(documentID: alice.id, headingRange: range)
+        #expect(model.noteLinkConfirmation?.savesHeadingDestination == true)
+        model.confirmNoteLinkCopy()
+        let url = try fixture.copiedLink()
+        let link = try NoteLink(url: url)
+        let headingID = try #require(link.headingID)
+        let expected = original
+            .replacingOccurrences(of: "aliases: [Al]\n",
+                                  with: "aliases: [Al]\nnotess-id: \(NoteIdentity.format(link.noteID))\n")
+            .replacingOccurrences(of: heading + "\n",
+                                  with: heading + " <!-- notess-id: \(NoteIdentity.format(headingID)) -->\n")
+        #expect(try fixture.read(path) == expected)
+        #expect(alice.text == expected)
+        #expect(alice.isReadOnly)
+        alice.text = alice.text.replacingOccurrences(of: heading, with: "\n" + heading + " renamed")
+        let current = alice.text
+        let currentRange = try #require(HeadingSection.split(current).last?.headingRange)
+        let tabs = model.tabSession.documents.count
+        model.copyHeadingLink(documentID: alice.id, headingRange: currentRange)
+        #expect(model.noteLinkConfirmation == nil)
+        #expect(fixture.clipboard == [url.absoluteString, url.absoluteString])
+
+        model.openNoteLink(url)
+
+        #expect(model.errorMessage == nil)
+        #expect(model.document === alice)
+        #expect(model.reveal?.range == currentRange)
+        #expect(model.tabSession.documents.count == tabs)
+        #expect(alice.text == current)
+        #expect(try fixture.read(path) == expected)
+        #expect(!model.isAgentOperationActive)
+        #expect(!model.isBrainConversationPresented)
+    }
+
+    @Test("cancelled or failed Brain Note identity persistence preserves content and clipboard",
+          arguments: ["cancel", "noteWrite", "vaultWrite", "conflict", "deleted", "dirty"], [false, true])
+    func brainIdentityPersistenceFailure(_ outcome: String, _ heading: Bool) throws {
+        let fixture = try NoteLinkFixture()
+        let path = "_brain/People/Alice.md"
+        let original = "# Alice\n\n## Work\n- A fact. [[Idea#Meeting]]\n"
+        try fixture.write(original, to: path)
+        let model = fixture.makeModel()
+        let alice = try #require(model.openExistingNote(relativePath: path))
+        fixture.clipboard = ["unchanged"]
+        if heading {
+            let range = try #require(HeadingSection.split(alice.text).last?.headingRange)
+            model.copyHeadingLink(documentID: alice.id, headingRange: range)
+        } else {
+            model.copyNoteLink(documentID: alice.id)
+        }
+        try #require(model.noteLinkConfirmation != nil)
+        let directory = fixture.url("_brain/People").path
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory) }
+        switch outcome {
+        case "cancel": model.cancelNoteLinkCopy()
+        case "noteWrite":
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory)
+        case "vaultWrite": try fixture.write("invalid", to: Vault.identityFileName)
+        case "conflict": try fixture.write(original + "\nAgent change\n", to: path)
+        case "deleted": try FileManager.default.removeItem(at: fixture.url(path))
+        case "dirty": alice.text += "\nMust not be saved\n"
+        default: Issue.record("unknown outcome")
+        }
+        let current = alice.text
+
+        model.confirmNoteLinkCopy()
+
+        #expect(fixture.clipboard == ["unchanged"])
+        #expect(alice.text == current)
+        #expect(alice.isReadOnly)
+        #expect(model.noteLinkConfirmation == nil)
+        if outcome == "deleted" {
+            #expect(!fixture.fileExists(path))
+        } else {
+            #expect(try fixture.read(path) == original + (outcome == "conflict" ? "\nAgent change\n" : ""))
+        }
+        if outcome == "cancel" {
+            #expect(model.errorMessage == nil)
+            #expect(!fixture.fileExists(Vault.identityFileName))
+        } else {
+            #expect(model.errorMessage != nil)
+        }
+    }
+
+    @Test("copy, follow, maintain with a stub Agent, then follow the original Brain Note URLs")
+    func brainRunRetainsCopiedURLs() async throws {
+        let fixture = try NoteLinkFixture()
+        let path = "_brain/People/Alice.md"
+        try fixture.write("## Work\n- Old fact. [[Idea#Meeting]]\n", to: path)
+        try fixture.write("# Idea\n\n## Meeting\nUpdated fact.\n", to: "Idea.md")
+        let model = fixture.makeModel(runner: NoteLinkMaintenanceRunner(fileURL: fixture.url(path)))
+        let alice = try #require(model.openExistingNote(relativePath: path))
+        model.copyNoteLink(documentID: alice.id)
+        model.confirmNoteLinkCopy()
+        let wholeNoteURL = try fixture.copiedLink()
+        let range = try #require(HeadingSection.split(alice.text).last?.headingRange)
+        model.copyHeadingLink(documentID: alice.id, headingRange: range)
+        model.confirmNoteLinkCopy()
+        let headingURL = try fixture.copiedLink()
+        model.openNoteLink(headingURL)
+        #expect(model.document === alice)
+        #expect(model.reveal != nil)
+        _ = model.openExistingNote(relativePath: "Idea.md")
+
+        model.startBrainRun()
+        await model.agentOperations.waitUntilIdle()
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !alice.text.contains("Current work") {
+            try #require(ContinuousClock.now < deadline, "Brain Note did not reconcile after maintenance")
+            try await Task.sleep(for: .milliseconds(5))
+        }
+
+        #expect(model.brainRunPhase == .succeeded(processed: 1))
+        model.openNoteLink(wholeNoteURL)
+        #expect(model.document === alice)
+        model.openNoteLink(headingURL)
+        #expect(model.errorMessage == nil)
+        #expect(model.document === alice)
+        let revealed = try #require(model.reveal?.range)
+        #expect((alice.text as NSString).substring(with: revealed).hasPrefix("###### Current work"))
+        #expect(alice.text.contains("Updated fact. [[Idea#Meeting]]"))
+        #expect(alice.isReadOnly)
+        #expect(try fixture.read(path) == alice.text)
+        #expect(fixture.clipboard.count == 2)
+        #expect(!model.isAgentOperationActive)
+    }
+
+    @Test("lost or duplicated Brain Note destinations are explicit errors, never same-title replacements",
+          arguments: ["noteStripped", "headingRemoved", "headingStripped", "duplicateNote", "duplicateHeading"])
+    func brainDestinationResolutionErrors(_ change: String) throws {
+        let fixture = try NoteLinkFixture()
+        let path = "_brain/People/Alice.md"
+        try fixture.write("## Work\n- A fact. [[Idea#Meeting]]\n", to: path)
+        try fixture.write("# Other\n", to: "Other.md")
+        let model = fixture.makeModel()
+        let alice = try #require(model.openExistingNote(relativePath: path))
+        model.copyHeadingLink(documentID: alice.id, headingRange: NSRange(location: 0, length: 7))
+        model.confirmNoteLinkCopy()
+        let url = try fixture.copiedLink()
+        let saved = alice.text
+        let range = try #require(HeadingSection.split(saved).last?.headingRange)
+        let heading = (saved as NSString).substring(with: range)
+        switch change {
+        case "noteStripped":
+            alice.text = String(saved.split(separator: "\n", omittingEmptySubsequences: false)
+                .filter { !$0.hasPrefix("notess-id:") }.joined(separator: "\n"))
+        case "headingRemoved":
+            alice.text = (saved as NSString).replacingCharacters(in: range, with: "")
+                + "\n## Work\n- A different fact. [[Idea#Meeting]]\n"
+        case "headingStripped":
+            alice.text = (saved as NSString).replacingCharacters(in: range, with: "## Work")
+        case "duplicateNote":
+            try fixture.write(saved, to: "_brain/People/Copy.md")
+        case "duplicateHeading":
+            alice.text += "\n" + heading + "\n"
+        default: Issue.record("unknown change")
+        }
+        let current = alice.text
+        let other = try #require(model.openExistingNote(relativePath: "Other.md"))
+
+        model.openNoteLink(url)
+
+        #expect(model.errorMessage != nil)
+        #expect(model.document === other)
+        #expect(model.reveal == nil)
+        #expect(alice.text == current)
+        #expect(try fixture.read(path) == saved)
+        #expect(!model.isAgentOperationActive)
     }
 
     @Test("following a link selects the dirty tab as it is, without reloading, saving or writing")
@@ -777,15 +986,18 @@ final class NoteLinkFixture {
     }
 
     @MainActor
-    func makeModel() -> AppModel {
+    func makeModel(runner: (any BrainRunProcessRunner)? = nil) -> AppModel {
         VaultLocationStore(defaults: defaults).remember(vault)
+        let settings = AppSettings(defaults: defaults)
+        if runner != nil { settings.copilotCLIPath = "/usr/bin/true" }
         return AppModel(
             vaultLocationStore: VaultLocationStore(defaults: defaults),
             tabRestorationStore: TabRestorationStore(defaults: defaults),
-            settings: AppSettings(defaults: defaults),
+            settings: settings,
             brainRunStateStore: BrainRunStateStore(
                 directoryURL: rootURL.appending(path: ".test-brain-runs", directoryHint: .isDirectory)
             ),
+            brainRunProcessRunner: runner ?? SystemProcessRunner(),
             tagGroupStore: TagGroupStore(
                 directoryURL: rootURL.appending(path: ".test-tag-groups", directoryHint: .isDirectory)
             ),
@@ -796,5 +1008,17 @@ final class NoteLinkFixture {
             },
             now: { Date(timeIntervalSince1970: 1_760_765_000) }
         )
+    }
+}
+
+private struct NoteLinkMaintenanceRunner: BrainRunProcessRunner {
+    let fileURL: URL
+
+    func run(_ command: BrainRunCommand, output: @escaping @Sendable (String) -> Void) async throws -> Int32 {
+        let text = try String(contentsOf: fileURL, encoding: .utf8)
+        let maintained = text.replacingOccurrences(of: "## Work", with: "###### Current work")
+            .replacingOccurrences(of: "Old fact.", with: "Updated fact.")
+        try maintained.write(to: fileURL, atomically: true, encoding: .utf8)
+        return 0
     }
 }
