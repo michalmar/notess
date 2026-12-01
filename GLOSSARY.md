@@ -74,6 +74,10 @@ _Avoid_: Note ID in a registry, path id
 The durable id stored in the Vault's hidden `.notess-vault.json` file, which tells a Note Link's Vault apart from other Vaults wherever the folder lives.
 _Avoid_: Vault path, Vault name
 
+**Heading Identity**:
+The durable identity of a particular H1-H6 heading, retained when that heading moves or is renamed. Two same-title headings are distinct destinations. A heading destination is not a Section.
+_Avoid_: Heading title id, heading ordinal, Section Identity
+
 **Image Gallery**:
 The ordered collection of all image occurrences in one note's current text, including unsaved edits, independent of heading boundaries, folded content or what the editor shows. Each insertion is its own occurrence, even of a repeated image; image-like text in code is none. The enlarged preview opens it at the clicked occurrence and browses it without wrapping. Unlike a Section, it is not bounded by headings. The Tag Timeline is an intentional exception: its gallery contains only the displayed tagged Section, but breadcrumbs retain the enclosing headings from the saved source note.
 _Avoid_: Album, slideshow, H1 gallery

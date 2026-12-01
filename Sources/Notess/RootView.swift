@@ -175,6 +175,9 @@ struct RootView: View {
         if confirmation.addsNoteIdentity {
             parts.append("do poznámky řádek notess-id v metadatech na začátku souboru")
         }
+        if confirmation.savesHeadingDestination {
+            parts.append("k nadpisu komentář notess-id (podtržený nadpis převede na zápis s #)")
+        }
         if confirmation.createsVaultIdentity {
             parts.append("do kořene Vaultu soubor \(Vault.identityFileName)")
         }
@@ -247,6 +250,7 @@ struct RootView: View {
                     backlinks: model.backlinks,
                     onOpenWikiLink: { model.openWikiLink($0) },
                     onOpenTag: { model.openTagTimeline($0) },
+                    onCopyHeadingLink: { model.copyHeadingLink(documentID: document.id, headingRange: $0) },
                     onOpenBacklink: { model.openBacklink($0) },
                     onPasteImageFailure: { error in
                         model.errorMessage = "Obrázek se nepodařilo vložit: \(error.localizedDescription)"

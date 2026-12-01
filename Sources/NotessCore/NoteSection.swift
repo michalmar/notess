@@ -73,6 +73,9 @@ public struct NoteSection: Hashable, Sendable {
     /// removed; a setext heading line is already plain text.
     static func title(of line: String) -> String {
         var text = line.trimmingCharacters(in: .whitespaces)
+        if let metadata = HeadingIdentity.metadataRange(in: text) {
+            text = (text as NSString).substring(to: metadata.location).trimmingCharacters(in: .whitespaces)
+        }
         guard text.hasPrefix("#") else { return text }
         text = String(text.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespaces)
         if let lastSpace = text.lastIndex(where: { $0 == " " || $0 == "\t" }),

@@ -1,21 +1,21 @@
 import Foundation
 
-/// A durable link to a whole note in a Vault (see `GLOSSARY.md`, ADR 0006):
-/// `notess://open?vault=<vault-uuid>&note=<note-uuid>`.
+/// A durable link to a note and optionally a heading in a Vault (ADR 0006).
 ///
 /// The grammar is strict: scheme `notess`, host `open`, no path, user, port or
-/// fragment, and each parameter exactly once. Heading links will add a
-/// `heading=<heading-uuid>` parameter; until then it is rejected explicitly.
+/// fragment, and each parameter exactly once.
 public struct NoteLink: Equatable, Hashable, Sendable {
     public static let scheme = "notess"
     static let host = "open"
 
     public let vaultID: UUID
     public let noteID: UUID
+    public let headingID: UUID?
 
-    public init(vaultID: UUID, noteID: UUID) {
+    public init(vaultID: UUID, noteID: UUID, headingID: UUID? = nil) {
         self.vaultID = vaultID
         self.noteID = noteID
+        self.headingID = headingID
     }
 
     public var url: URL {
@@ -26,6 +26,9 @@ public struct NoteLink: Equatable, Hashable, Sendable {
             URLQueryItem(name: "vault", value: NoteIdentity.format(vaultID)),
             URLQueryItem(name: "note", value: NoteIdentity.format(noteID)),
         ]
+        if let headingID {
+            components.queryItems?.append(URLQueryItem(name: "heading", value: NoteIdentity.format(headingID)))
+        }
         // Only UUIDs and fixed names: always a valid URL.
         return components.url!
     }
@@ -33,7 +36,6 @@ public struct NoteLink: Equatable, Hashable, Sendable {
     public enum ParseError: LocalizedError, Equatable {
         case notANoteLink
         case malformed
-        case headingNotSupported
 
         public var errorDescription: String? {
             switch self {
@@ -41,8 +43,6 @@ public struct NoteLink: Equatable, Hashable, Sendable {
                 "Nejde o odkaz Notess."
             case .malformed:
                 "Odkaz Notess je neplatný nebo neúplný."
-            case .headingNotSupported:
-                "Odkazy na nadpisy tato verze Notess zatím neumí otevřít."
             }
         }
     }
@@ -60,10 +60,11 @@ public struct NoteLink: Equatable, Hashable, Sendable {
             guard values[item.name] == nil, let value = item.value else { throw .malformed }
             values[item.name] = value
         }
-        if values["heading"] != nil { throw .headingNotSupported }
-        guard Set(values.keys) == ["vault", "note"],
+        guard Set(values.keys) == ["vault", "note"] || Set(values.keys) == ["vault", "note", "heading"],
               let vault = values["vault"].flatMap(UUID.init(uuidString:)),
               let note = values["note"].flatMap(UUID.init(uuidString:)) else { throw .malformed }
-        self.init(vaultID: vault, noteID: note)
+        let heading = values["heading"].flatMap(UUID.init(uuidString:))
+        guard values["heading"] == nil || heading != nil else { throw .malformed }
+        self.init(vaultID: vault, noteID: note, headingID: heading)
     }
 }
