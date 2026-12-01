@@ -164,19 +164,20 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate, NSTextLayoutMa
             for token in update.tokens where Self.layer(of: token.kind) == layer {
                 apply(token, to: storage)
             }
-            for token in update.tokens {
-                guard case .heading = token.kind,
-                      let metadata = HeadingIdentity.metadataRange(in: (storage.string as NSString).substring(with: token.range))
-                else { continue }
-                let range = NSRange(location: token.range.location + metadata.location, length: metadata.length)
-                let line = (storage.string as NSString).lineRange(for: token.range)
-                let isEditing = selection.map { TableLayout.selection($0, touches: line, in: storage.mutableString) } == true
-                storage.addAttributes([
-                    .font: NSFont.monospacedSystemFont(ofSize: isEditing ? 9 : 0.1, weight: .regular),
-                    .foregroundColor: isEditing ? style.colors.syntaxMarker : NSColor.clear,
-                ], range: range)
-                if isEditing { shownIdentityHeading = line }
-            }
+        }
+        // Heading identity metadata goes over every layer, hidden unless its line is being edited.
+        for token in update.tokens {
+            guard case .heading = token.kind,
+                  let metadata = HeadingIdentity.metadataRange(in: (storage.string as NSString).substring(with: token.range))
+            else { continue }
+            let range = NSRange(location: token.range.location + metadata.location, length: metadata.length)
+            let line = (storage.string as NSString).lineRange(for: token.range)
+            let isEditing = selection.map { TableLayout.selection($0, touches: line, in: storage.mutableString) } == true
+            storage.addAttributes([
+                .font: NSFont.monospacedSystemFont(ofSize: isEditing ? 9 : 0.1, weight: .regular),
+                .foregroundColor: isEditing ? style.colors.syntaxMarker : NSColor.clear,
+            ], range: range)
+            if isEditing { shownIdentityHeading = line }
         }
         for table in update.tables {
             if let shown = TableLayout.layOut(table, in: storage, style: style, showingDelimiterRowAt: selection) {
