@@ -77,6 +77,7 @@ extension AppModel {
             let plan = try noteLinkCopyPlan(for: confirmation.source)
             guard let vault else { return }
             let vaultID = try plan.vaultID ?? vault.ensureIdentity()
+            vaultLocationStore.rememberLocation(of: vault, vaultID: vaultID)
             if plan.needsNoteSave {
                 try saveIdentity(plan.noteID, of: plan.target)
             }
@@ -86,27 +87,34 @@ extension AppModel {
         }
     }
 
-    /// Opens the note a Note Link points to in the current Vault, reusing its
-    /// tab as it is (unsaved text included). Never writes, saves or creates
-    /// anything; every failure is reported instead of guessing a note.
+    /// Opens the note a Note Link points to, in its own Vault: the link is
+    /// routed by `followNoteLink`, which asks before switching Vaults. Never
+    /// writes, saves or creates anything; every failure is reported instead of
+    /// guessing a note.
     func openNoteLink(_ url: URL) {
         do {
-            let link = try NoteLink(url: url)
-            guard let vault else { throw NoteLinkFailure.noVault }
-            guard let vaultID = try vault.identity() else { throw NoteLinkFailure.vaultIdentityMissing }
-            guard vaultID == link.vaultID else { throw NoteLinkFailure.otherVault }
-            let matches = noteCandidates(in: vault).filter { $0.identity == .id(link.noteID) }
-            guard let match = matches.first else { throw NoteLinkFailure.missingNote }
-            guard matches.count == 1 else { throw NoteLinkFailure.ambiguous(matches.map(\.displayName)) }
-            reveal = nil
-            if let document = match.document {
-                selectTab(documentID: document.id)
-                sidebarMode = .journal
-            } else if let relativePath = match.relativePath {
-                openNote(relativePath: relativePath)
-            }
+            try followNoteLink(try NoteLink(url: url))
         } catch {
-            errorMessage = "Odkaz Notess nelze otevřít: \(error.localizedDescription)"
+            reportNoteLinkOpenFailure(error)
+        }
+    }
+
+    func reportNoteLinkOpenFailure(_ error: Error) {
+        errorMessage = "Odkaz Notess nelze otevřít: \(error.localizedDescription)"
+    }
+
+    /// Opens the linked note in `vault`, the open Vault already verified as the
+    /// link's, reusing its tab as it is (unsaved text included).
+    func navigateToNoteLink(_ link: NoteLink, in vault: Vault) throws {
+        let matches = noteCandidates(in: vault).filter { $0.identity == .id(link.noteID) }
+        guard let match = matches.first else { throw NoteLinkFailure.missingNote }
+        guard matches.count == 1 else { throw NoteLinkFailure.ambiguous(matches.map(\.displayName)) }
+        reveal = nil
+        if let document = match.document {
+            selectTab(documentID: document.id)
+            sidebarMode = .journal
+        } else if let relativePath = match.relativePath {
+            openNote(relativePath: relativePath)
         }
     }
 
@@ -285,9 +293,9 @@ extension AppModel {
 
 enum NoteLinkFailure: LocalizedError, Equatable {
     case noVault
-    case otherVault
-    case vaultIdentityMissing
     case missingNote
+    case ambiguousVault([String])
+    case notTheLinkedVault(String, VaultLookup.Reason)
     case ambiguous([String])
     case readOnly
     case unreadable
@@ -298,13 +306,13 @@ enum NoteLinkFailure: LocalizedError, Equatable {
         switch self {
         case .noVault:
             "Není otevřený žádný Vault."
-        case .otherVault:
-            "Odkaz patří do jiného Vaultu. Notess zatím otevírá jen odkazy do právě otevřeného Vaultu."
-        case .vaultIdentityMissing:
-            "Otevřený Vault nemá soubor \(Vault.identityFileName) s identitou Vaultu. Odkaz patří do jiného Vaultu, "
-                + "nebo byl soubor odstraněn; dřív zkopírované odkazy do tohoto Vaultu bez něj nefungují."
         case .missingNote:
             "Poznámka, na kterou odkaz vede, ve Vaultu není. Mohla být smazána nebo z ní zmizela metadata notess-id."
+        case .ambiguousVault(let paths):
+            "Identitu Vaultu z odkazu má víc složek (\(paths.sorted().joined(separator: ", "))). "
+                + "Notess neví, kterou otevřít; nech ji jen v jedné z nich."
+        case .notTheLinkedVault(let path, let reason):
+            "Složka \(path) \(reason.explanation), není to Vault tohoto odkazu. Notess ji nepoužil."
         case .ambiguous(let names):
             "Stejnou identitu notess-id má víc poznámek (\(names.sorted().joined(separator: ", "))). Ponech ji jen v jedné z nich."
         case .readOnly:

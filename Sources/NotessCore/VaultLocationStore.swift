@@ -5,7 +5,7 @@ import Foundation
 public struct VaultLocationStore {
     static let key = "vaultPath"
 
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
