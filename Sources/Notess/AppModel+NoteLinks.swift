@@ -169,6 +169,13 @@ extension AppModel {
         guard let vault else { throw NoteLinkFailure.noVault }
         let target = try noteLinkTarget(for: source)
         let vaultID = try vault.identity()
+        // A link must name one Vault: refuse while a copy of this folder claims it too.
+        if let vaultID,
+           case .ambiguous(let vaults) = VaultLookup.find(
+               vaultID, among: [vault], known: vaultLocationStore.knownLocations()
+           ) {
+            throw NoteLinkFailure.ambiguousVault(vaults.map(\.displayPath))
+        }
 
         let saved: NoteIdentity.Lookup
         let savedText: String
@@ -404,8 +411,8 @@ enum NoteLinkFailure: LocalizedError, Equatable {
         case .missingNote:
             "Poznámka, na kterou odkaz vede, ve Vaultu není. Mohla být smazána nebo z ní zmizela metadata notess-id."
         case .ambiguousVault(let paths):
-            "Identitu Vaultu z odkazu má víc složek (\(paths.sorted().joined(separator: ", "))). "
-                + "Notess neví, kterou otevřít; nech ji jen v jedné z nich."
+            "Stejnou identitu Vaultu má víc složek (\(paths.sorted().joined(separator: ", "))). "
+                + "Notess neví, která z nich je ten Vault; nech identitu jen v jedné z nich."
         case .notTheLinkedVault(let path, let reason):
             "Složka \(path) \(reason.explanation), není to Vault tohoto odkazu. Notess ji nepoužil."
         case .ambiguous(let names):

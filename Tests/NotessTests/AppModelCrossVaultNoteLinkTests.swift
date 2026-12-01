@@ -270,6 +270,25 @@ struct AppModelCrossVaultNoteLinkTests {
         #expect(try fixture.read(Vault.identityFileName, in: copy) == fixture.read(Vault.identityFileName, in: setup.home))
     }
 
+    @Test("copying a link is refused while an accessible copy of the Vault claims the same identity")
+    func copyFromAmbiguousVault() throws {
+        let setup = try TwoVaults()
+        let fixture = setup.fixture
+        let copy = fixture.folder("Home copy")
+        try FileManager.default.copyItem(at: setup.home, to: copy)
+        fixture.makeModel(opening: copy).chooseVault(at: setup.home)
+        let model = fixture.makeModel(opening: setup.home)
+        let clipboard = fixture.clipboard
+
+        model.copyNoteLink(.file(relativePath: "Notes/Idea.md"))
+        model.confirmNoteLinkCopy()
+
+        #expect(fixture.clipboard == clipboard)
+        let message = try #require(model.errorMessage)
+        #expect(message.contains(copy.lastPathComponent))
+        #expect(try fixture.read("Notes/Idea.md", in: setup.home) == setup.idea)
+    }
+
     @Test("a link to a note missing from the other Vault is reported without switching")
     func missingNoteInOtherVault() throws {
         let setup = try TwoVaults()
