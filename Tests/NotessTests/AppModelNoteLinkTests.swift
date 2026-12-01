@@ -279,6 +279,7 @@ struct AppModelNoteLinkTests {
         let second = try NoteLinkFixture()
         // A copy of the note, identity included, must not be opened from the other Vault.
         try second.write(try first.read("Idea.md"), to: "Idea.md")
+        _ = try Vault(rootURL: second.rootURL).ensureIdentity()
         let model = second.makeModel()
         let active = model.document
 
@@ -287,6 +288,56 @@ struct AppModelNoteLinkTests {
         #expect(model.errorMessage?.contains("jiného Vaultu") == true)
         #expect(model.document === active)
         #expect(model.vault?.rootURL == second.rootURL)
+    }
+
+    @Test("a removed Vault identity file is reported as such, and copying again asks before creating a new one")
+    func removedVaultIdentityIsReported() throws {
+        let fixture = try NoteLinkFixture()
+        try fixture.write("# Idea\n", to: "Idea.md")
+        let model = fixture.makeModel()
+        model.copyNoteLink(.file(relativePath: "Idea.md"))
+        model.confirmNoteLinkCopy()
+        let link = try fixture.copiedLink()
+        let note = try fixture.read("Idea.md")
+        try FileManager.default.removeItem(at: fixture.url(Vault.identityFileName))
+
+        model.openNoteLink(link)
+
+        #expect(model.errorMessage?.contains(Vault.identityFileName) == true)
+        #expect(model.errorMessage?.contains("nemá soubor") == true)
+        model.errorMessage = nil
+        model.copyNoteLink(.file(relativePath: "Idea.md"))
+        let confirmation = try #require(model.noteLinkConfirmation)
+        #expect(confirmation.createsVaultIdentity)
+        #expect(!confirmation.addsNoteIdentity)
+        #expect(fixture.clipboard == [link.absoluteString])
+        #expect(!fixture.fileExists(Vault.identityFileName))
+        #expect(try fixture.read("Idea.md") == note)
+    }
+
+    @Test("a note moved while open in a tab is followed and copied at its new place, not reported ambiguous")
+    func noteMovedWhileOpenInTab() throws {
+        let fixture = try NoteLinkFixture()
+        try fixture.write("# Idea\n", to: "Notes/Idea.md")
+        let model = fixture.makeModel()
+        let idea = try #require(model.openExistingNote(relativePath: "Notes/Idea.md"))
+        model.copyNoteLink(documentID: idea.id)
+        model.confirmNoteLinkCopy()
+        let link = try fixture.copiedLink()
+        try FileManager.default.createDirectory(at: fixture.url("Archive"), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: fixture.url("Notes/Idea.md"), to: fixture.url("Archive/Renamed.md"))
+        let moved = try fixture.read("Archive/Renamed.md")
+
+        model.openNoteLink(link)
+
+        #expect(model.errorMessage == nil)
+        #expect(model.document?.fileURL.lastPathComponent == "Renamed.md")
+        model.copyNoteLink(.file(relativePath: "Archive/Renamed.md"))
+        #expect(model.errorMessage == nil)
+        #expect(model.noteLinkConfirmation == nil)
+        #expect(fixture.clipboard == [link.absoluteString, link.absoluteString])
+        #expect(try fixture.read("Archive/Renamed.md") == moved)
+        #expect(!fixture.fileExists("Notes/Idea.md"))
     }
 
     @Test("a malformed Vault identity file is reported and kept")

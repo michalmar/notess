@@ -15,6 +15,10 @@ struct NoteLinkConfirmation: Identifiable, Equatable {
     let id = UUID()
     let source: NoteLinkSource
     let noteName: String
+    /// The note is saved with a new `notess-id` in its front matter.
+    let addsNoteIdentity: Bool
+    /// The Vault has no identity file yet; one is created.
+    let createsVaultIdentity: Bool
     /// The note's current unsaved edits will be saved along with the metadata.
     let savesUnsavedChanges: Bool
 }
@@ -46,6 +50,8 @@ extension AppModel {
                 noteLinkConfirmation = NoteLinkConfirmation(
                     source: source,
                     noteName: plan.target.displayName,
+                    addsNoteIdentity: plan.needsNoteSave,
+                    createsVaultIdentity: plan.vaultID == nil,
                     savesUnsavedChanges: plan.needsNoteSave && plan.target.document?.hasUnsavedChanges == true
                 )
             }
@@ -87,9 +93,8 @@ extension AppModel {
         do {
             let link = try NoteLink(url: url)
             guard let vault else { throw NoteLinkFailure.noVault }
-            guard let vaultID = try vault.identity(), vaultID == link.vaultID else {
-                throw NoteLinkFailure.otherVault
-            }
+            guard let vaultID = try vault.identity() else { throw NoteLinkFailure.vaultIdentityMissing }
+            guard vaultID == link.vaultID else { throw NoteLinkFailure.otherVault }
             let matches = noteCandidates(in: vault).filter { $0.identity == .id(link.noteID) }
             guard let match = matches.first else { throw NoteLinkFailure.missingNote }
             guard matches.count == 1 else { throw NoteLinkFailure.ambiguous(matches.map(\.displayName)) }
@@ -145,7 +150,8 @@ extension AppModel {
             $0.identity == .id(noteID) && !$0.refersTo(target)
         }
         guard others.isEmpty else {
-            throw NoteLinkFailure.ambiguous([target.displayName] + others.map(\.displayName))
+            let name = relativePath(for: target.fileURL, in: vault) ?? target.displayName
+            throw NoteLinkFailure.ambiguous([name] + others.map(\.displayName))
         }
         let isSaved = current == .id(noteID) && saved == .id(noteID)
             && target.document?.existsOnDisk != false
@@ -236,7 +242,7 @@ extension AppModel {
         let identity: NoteIdentity.Lookup
 
         var displayName: String {
-            document?.displayName ?? relativePath ?? fileURL.lastPathComponent
+            relativePath ?? document?.displayName ?? fileURL.lastPathComponent
         }
 
         func refersTo(_ target: NoteLinkTarget) -> Bool {
@@ -246,9 +252,15 @@ extension AppModel {
     }
 
     /// Every note of the Vault with its identity: open notes as they are in
-    /// their tabs (unsaved text, not yet saved notes), the rest as saved.
+    /// their tabs (unsaved text, not yet saved notes), the rest as saved. A tab
+    /// whose file was moved or deleted is no note any more: its identity now
+    /// belongs to the file at its new place, if any.
     private func noteCandidates(in vault: Vault) -> [NoteCandidate] {
-        var candidates = tabSession.documents.map { document in
+        let tabs = tabSession.documents.filter { document in
+            document.externalChange != .deleted
+                && (!document.existsOnDisk || FileManager.default.fileExists(atPath: document.fileURL.path))
+        }
+        var candidates = tabs.map { document in
             NoteCandidate(
                 document: document,
                 relativePath: relativePath(for: document.fileURL, in: vault),
@@ -274,6 +286,7 @@ extension AppModel {
 enum NoteLinkFailure: LocalizedError, Equatable {
     case noVault
     case otherVault
+    case vaultIdentityMissing
     case missingNote
     case ambiguous([String])
     case readOnly
@@ -287,6 +300,9 @@ enum NoteLinkFailure: LocalizedError, Equatable {
             "Není otevřený žádný Vault."
         case .otherVault:
             "Odkaz patří do jiného Vaultu. Notess zatím otevírá jen odkazy do právě otevřeného Vaultu."
+        case .vaultIdentityMissing:
+            "Otevřený Vault nemá soubor \(Vault.identityFileName) s identitou Vaultu. Odkaz patří do jiného Vaultu, "
+                + "nebo byl soubor odstraněn; dřív zkopírované odkazy do tohoto Vaultu bez něj nefungují."
         case .missingNote:
             "Poznámka, na kterou odkaz vede, ve Vaultu není. Mohla být smazána nebo z ní zmizela metadata notess-id."
         case .ambiguous(let names):

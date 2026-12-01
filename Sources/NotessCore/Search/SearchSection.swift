@@ -45,6 +45,7 @@ public struct SearchSection: Hashable, Sendable {
         var isInPreamble = true
         for heading in headings {
             let start = string.lineRange(for: NSRange(location: heading.heading.location, length: 0)).location
+            guard start >= contentStart else { continue }
             if heading.level == 1 && isInPreamble {
                 let before = string.substring(with: NSRange(location: contentStart, length: start - contentStart))
                     .trimmingCharacters(in: .whitespacesAndNewlines)

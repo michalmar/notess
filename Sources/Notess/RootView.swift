@@ -171,11 +171,18 @@ struct RootView: View {
     }
 
     private func noteLinkMessage(for confirmation: NoteLinkConfirmation) -> String {
-        let metadata = "Aby odkaz vydržel přejmenování i přesun, Notess do poznámky uloží skrytou identitu "
-            + "(řádek notess-id v metadatech na začátku souboru)."
-        return confirmation.savesUnsavedChanges
-            ? metadata + " Uloží se přitom i současné neuložené změny poznámky."
-            : metadata
+        var parts = ["Aby odkaz vydržel přejmenování i přesun, Notess uloží skrytou identitu:"]
+        if confirmation.addsNoteIdentity {
+            parts.append("do poznámky řádek notess-id v metadatech na začátku souboru")
+        }
+        if confirmation.createsVaultIdentity {
+            parts.append("do kořene Vaultu soubor \(Vault.identityFileName)")
+        }
+        var message = parts[0] + " " + parts.dropFirst().joined(separator: " a ") + "."
+        if confirmation.savesUnsavedChanges {
+            message += " Uloží se přitom i současné neuložené změny poznámky."
+        }
+        return message
     }
 
     @ViewBuilder

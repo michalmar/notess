@@ -77,7 +77,8 @@ struct FrontMatter {
         var lines: [Substring] = []
         var newline: String?
         while lineStart < text.endIndex {
-            let lineEnd = text[lineStart...].firstIndex(where: \.isNewline) ?? text.endIndex
+            // Only LF (CRLF is one Character) breaks lines, as in `MarkdownLexer`.
+            let lineEnd = text[lineStart...].firstIndex(where: { $0 == "\n" || $0 == "\r\n" }) ?? text.endIndex
             let line = text[lineStart..<lineEnd]
             let next = lineEnd < text.endIndex ? text.index(after: lineEnd) : text.endIndex
             let delimiter = String(line.reversed().drop(while: { $0 == " " || $0 == "\t" }).reversed())
