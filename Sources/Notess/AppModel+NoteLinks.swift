@@ -122,6 +122,15 @@ extension AppModel {
         }
     }
 
+    /// A Note Link as text another app sent, which may not even parse as a URL.
+    func openNoteLink(text: String) {
+        guard let url = URL(string: text) else {
+            reportNoteLinkOpenFailure(NoteLink.ParseError.malformed)
+            return
+        }
+        openNoteLink(url)
+    }
+
     func reportNoteLinkOpenFailure(_ error: Error) {
         errorMessage = "Odkaz Notess nelze otevřít: \(error.localizedDescription)"
     }
@@ -140,14 +149,19 @@ extension AppModel {
             headingRange = nil
         }
         reveal = nil
+        let opened: NoteDocument?
         if let document = match.document {
             selectTab(documentID: document.id)
             sidebarMode = .journal
+            opened = document
         } else if let relativePath = match.relativePath {
-            openNote(relativePath: relativePath)
+            opened = openExistingNote(relativePath: relativePath)
+        } else {
+            opened = nil
         }
-        if let headingRange, let document {
-            reveal = EditorReveal(documentID: document.id, range: headingRange)
+        // Revealed in the linked note only: a failed open must not scroll another tab.
+        if let headingRange, let opened {
+            reveal = EditorReveal(documentID: opened.id, range: headingRange)
         }
     }
 

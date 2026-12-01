@@ -44,6 +44,16 @@ struct AppModelNoteLinkTests {
         #expect(try fixture.read("Idea.md", in: destination) == saved)
     }
 
+    @Test("text another app sends that is not even a URL is reported, not dropped")
+    func unparseableLinkText() throws {
+        let fixture = try NoteLinkFixture()
+        let model = fixture.makeModel()
+
+        model.openNoteLink(text: "notess://[")
+
+        #expect(model.errorMessage?.contains(NoteLink.ParseError.malformed.localizedDescription) == true)
+    }
+
     @Test("copying the H1 before a Free Note's first save keeps metadata out of its filename")
     func firstFreeNoteHeadingLink() throws {
         let fixture = try NoteLinkFixture()

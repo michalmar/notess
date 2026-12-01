@@ -46,10 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A `notess://` Note Link opened from another app (see ADR 0006).
     @objc private func handleGetURL(_ event: NSAppleEventDescriptor, withReply reply: NSAppleEventDescriptor) {
-        guard let string = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
-              let url = URL(string: string) else { return }
+        guard let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue else { return }
         NSApp.activate()
-        model.openNoteLink(url)
+        model.openNoteLink(text: text)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
