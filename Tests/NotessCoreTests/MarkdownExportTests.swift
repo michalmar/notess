@@ -4,6 +4,18 @@ import Testing
 
 @Suite("Markdown export")
 struct MarkdownExportTests {
+    @Test("heading identity metadata is not exported as visible content; code examples stay literal")
+    func headingIdentityMetadata() throws {
+        let comment = "<!-- notess-id: d270c46d-0067-47a2-8b10-a87ed76b03ad -->"
+        let heading = "## Target \(comment)"
+        let output = try render(heading, selecting: heading)
+        #expect(output.html.contains("<h2>Target</h2>"))
+        #expect(output.plainText == "Target")
+        #expect(!output.html.contains("notess-id"))
+        let code = try render("```\n\(heading)\n```", selecting: heading)
+        #expect(code.plainText == heading)
+    }
+
     private func render(_ text: String, selecting selected: String) throws -> MarkdownExport.Output {
         let range = (text as NSString).range(of: selected)
         precondition(range.location != NSNotFound, "\(selected) not in the text")
