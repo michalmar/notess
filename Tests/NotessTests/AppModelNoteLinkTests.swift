@@ -333,6 +333,7 @@ struct AppModelNoteLinkTests {
         try fixture.write("# Other\n", to: "Notes/Other.md")
         let model = fixture.makeModel()
         let idea = try #require(model.openExistingNote(relativePath: "Notes/Idea.md"))
+        let revision = idea.revision
 
         model.copyNoteLink(documentID: idea.id)
 
@@ -346,6 +347,9 @@ struct AppModelNoteLinkTests {
         #expect(model.noteLinkConfirmation == nil)
         #expect(try fixture.read("Notes/Idea.md").hasSuffix("---\n# Idea\n\nText\n"))
         #expect(idea.hasUnsavedChanges == false)
+        // The open editor takes the metadata in place instead of reloading the note.
+        #expect(idea.revision == revision)
+        #expect(idea.textReplacement > 0)
 
         let other = try #require(model.openExistingNote(relativePath: "Notes/Other.md"))
         #expect(model.document === other)

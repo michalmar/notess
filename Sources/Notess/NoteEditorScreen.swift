@@ -36,6 +36,7 @@ struct NoteEditorScreen: View {
             MarkdownEditor(
                 documentID: contentID,
                 initialText: { document.text },
+                textVersion: document.textReplacement,
                 fontName: settings.editorFont.name,
                 fontSize: CGFloat(settings.effectiveEditorFontSize),
                 colors: settings.theme.markdownColors,

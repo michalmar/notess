@@ -43,6 +43,11 @@ public final class NoteDocument: Identifiable {
     /// the note knows to load the new text.
     public private(set) var revision = 0
 
+    /// Increases whenever the app replaces `text` in memory on the user's
+    /// behalf (`replaceTextInMemory`), so an editor showing the note takes the
+    /// new text in place, without reloading.
+    public private(set) var textReplacement = 0
+
     /// The folder a new Free Note will be saved into; its file name is
     /// derived from the `# Title` heading at the first save.
     @ObservationIgnored private var pendingFreeNoteFolder: URL?
@@ -300,12 +305,12 @@ public final class NoteDocument: Identifiable {
     }
 
     /// Replaces the text in memory on the app's behalf (e.g. adding identity
-    /// metadata), so an editor showing the note loads it. Unlike a reload from
-    /// disk, the text stays unsaved and staged attachments are kept.
+    /// metadata), so an editor showing the note takes it in place. Unlike a
+    /// reload from disk, the text stays unsaved and staged attachments are kept.
     public func replaceTextInMemory(_ newText: String) {
         guard newText != text else { return }
         text = newText
-        revision += 1
+        textReplacement += 1
     }
 
     private var knownDiskContent: String? {

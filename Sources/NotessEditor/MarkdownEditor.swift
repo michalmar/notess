@@ -75,6 +75,7 @@ public struct EditorReveal: Equatable {
 /// `documentID` changes, so keystrokes never round-trip through SwiftUI.
 public struct MarkdownEditor: NSViewRepresentable {
     private let documentID: AnyHashable
+    private let textVersion: AnyHashable?
     private let style: MarkdownEditorStyle
     private let isEditable: Bool
     private let isInteractionEnabled: Bool
@@ -97,6 +98,9 @@ public struct MarkdownEditor: NSViewRepresentable {
     private let onTagSuggestionFailure: ((Error) -> Void)?
 
     /// - Parameters:
+    ///   - textVersion: Changes when the app replaced the document's text in
+    ///     place (e.g. adding identity metadata): the editor then takes
+    ///     `initialText()` as one edit, keeping the caret and scroll position.
     ///   - fontName: The body font's PostScript name, or `"System"`.
     ///   - fontSize: The body font size to display, i.e. already scaled by any text zoom.
     ///   - onOpenTag: Receives the normalised name of a clicked `#tag`; nil leaves Tags inert.
@@ -107,6 +111,7 @@ public struct MarkdownEditor: NSViewRepresentable {
     public init(
         documentID: AnyHashable,
         initialText: @escaping () -> String,
+        textVersion: AnyHashable? = nil,
         fontName: String = "System",
         fontSize: CGFloat = 15,
         colors: MarkdownEditorStyle.Colors = .init(),
@@ -130,6 +135,7 @@ public struct MarkdownEditor: NSViewRepresentable {
         onTextChange: @escaping (String) -> Void
     ) {
         self.documentID = documentID
+        self.textVersion = textVersion
         self.style = MarkdownEditorStyle(fontName: fontName, fontSize: fontSize, colors: colors)
         self.isEditable = isEditable
         self.isInteractionEnabled = isInteractionEnabled
@@ -190,6 +196,9 @@ public struct MarkdownEditor: NSViewRepresentable {
         configureInteraction(in: textView, coordinator: context.coordinator)
         if context.coordinator.documentID != documentID {
             load(into: textView, coordinator: context.coordinator)
+        } else if context.coordinator.textVersion != textVersion {
+            context.coordinator.textVersion = textVersion
+            textView.replaceTextKeepingPosition(with: initialText())
         }
         applyReveal(to: textView, coordinator: context.coordinator)
     }
@@ -208,6 +217,7 @@ public struct MarkdownEditor: NSViewRepresentable {
 
     private func load(into textView: MarkdownTextView, coordinator: Coordinator) {
         coordinator.documentID = documentID
+        coordinator.textVersion = textVersion
         textView.string = initialText()
         textView.undoManager?.removeAllActions()
         textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
@@ -248,6 +258,7 @@ public struct MarkdownEditor: NSViewRepresentable {
     @MainActor
     public final class Coordinator: NSObject, NSTextViewDelegate {
         var documentID: AnyHashable?
+        var textVersion: AnyHashable?
         var lastRevealID: UUID?
         var isInteractionEnabled: Bool?
         var onTextChange: (String) -> Void = { _ in }
@@ -256,5 +267,47 @@ public struct MarkdownEditor: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView else { return }
             onTextChange(textView.string)
         }
+    }
+}
+
+extension MarkdownTextView {
+    /// Takes `newText`, replaced by the app rather than typed, as one edit of
+    /// the part that differs: the selection keeps its place in the surrounding
+    /// text and the view does not scroll. The undo history is cleared, since
+    /// its steps no longer match the text and must not silently undo the
+    /// app's change (e.g. a link's identity metadata).
+    func replaceTextKeepingPosition(with newText: String) {
+        let old = string as NSString
+        let new = newText as NSString
+        guard !old.isEqual(to: newText), let storage = textStorage else { return }
+        let shortest = min(old.length, new.length)
+        var prefix = 0
+        while prefix < shortest, old.character(at: prefix) == new.character(at: prefix) { prefix += 1 }
+        if prefix > 0, UTF16.isLeadSurrogate(old.character(at: prefix - 1)) { prefix -= 1 }
+        var suffix = 0
+        while suffix < shortest - prefix,
+              old.character(at: old.length - 1 - suffix) == new.character(at: new.length - 1 - suffix) { suffix += 1 }
+        if suffix > 0, UTF16.isTrailSurrogate(old.character(at: old.length - suffix)) { suffix -= 1 }
+        let edited = NSRange(location: prefix, length: old.length - prefix - suffix)
+        let replacement = new.substring(with: NSRange(location: prefix, length: new.length - prefix - suffix))
+        let delta = new.length - old.length
+        func moved(_ location: Int) -> Int {
+            if location >= NSMaxRange(edited) { return location + delta }
+            return min(location, prefix + (replacement as NSString).length)
+        }
+        let selections = selectedRanges.map(\.rangeValue).map { range in
+            let start = moved(range.location)
+            return NSValue(range: NSRange(location: start, length: max(0, moved(NSMaxRange(range)) - start)))
+        }
+        let clipView = enclosingScrollView?.contentView
+        let origin = clipView?.bounds.origin
+        storage.replaceCharacters(in: edited, with: replacement)
+        selectedRanges = selections
+        undoManager?.removeAllActions()
+        if let clipView, let origin, clipView.bounds.origin != origin {
+            clipView.scroll(to: origin)
+            enclosingScrollView?.reflectScrolledClipView(clipView)
+        }
+        scheduleInlineImageRefresh()
     }
 }

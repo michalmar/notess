@@ -1,5 +1,6 @@
 import AppKit
 import NotessCore
+import SwiftUI
 import Testing
 @testable import NotessEditor
 
@@ -38,6 +39,43 @@ struct HeadingLinkPresentationTests {
         let hidden = try #require(storage.attribute(.font, at: metadata.location, effectiveRange: nil) as? NSFont)
         #expect(hidden.pointSize < 1)
         #expect(view.string == "## Target \(comment)\nbody")
+    }
+
+    @Test("identity metadata the app adds to the open text keeps the caret and the scroll position")
+    func appReplacedTextKeepsPosition() throws {
+        let body = (1...80).map { "line \($0)" }.joined(separator: "\n")
+        var text = "# Title\n\n## Target\n\(body)\n"
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 300),
+            styleMask: [.titled], backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        func editor(textVersion: Int) -> MarkdownEditor {
+            MarkdownEditor(documentID: "note", initialText: { text }, textVersion: textVersion, onTextChange: { text = $0 })
+        }
+        let hosting = NSHostingView(rootView: editor(textVersion: 0))
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        func textView(in view: NSView) -> MarkdownTextView? {
+            view as? MarkdownTextView ?? view.subviews.lazy.compactMap(textView(in:)).first
+        }
+        let view = try #require(textView(in: hosting))
+        let caret = (text as NSString).range(of: "line 3").location
+        view.setSelectedRange(NSRange(location: caret, length: 0))
+        view.scrollRangeToVisible(NSRange(location: 0, length: 0))
+        let origin = try #require(view.enclosingScrollView?.contentView.bounds.origin)
+
+        let comment = " <!-- notess-id: d270c46d-0067-47a2-8b10-a87ed76b03ad -->"
+        let frontMatter = "---\nnotess-id: 7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c\n---\n"
+        text = frontMatter + text.replacingOccurrences(of: "## Target", with: "## Target\(comment)")
+        hosting.rootView = editor(textVersion: 1)
+        hosting.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        #expect(view.string == text)
+        #expect(view.selectedRange() == NSRange(location: (text as NSString).range(of: "line 3").location, length: 0))
+        #expect(view.enclosingScrollView?.contentView.bounds.origin == origin)
     }
 
     @Test("revealing a heading unfolds all enclosing headings without editing Markdown")
