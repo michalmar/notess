@@ -74,6 +74,10 @@ _Avoid_: Note ID in a registry, path id
 The durable id stored in the Vault's hidden `.notess-vault.json` file, which tells a Note Link's Vault apart from other Vaults wherever the folder lives.
 _Avoid_: Vault path, Vault name
 
+**Known Vault Location**:
+A folder where this Mac last saw a Vault, with the Vault Identity read there, kept in local preferences. Note Links use it to find their Vault; when the Vault is no longer there, the user locates its new folder and Notess checks its identity before remembering it.
+_Avoid_: Vault registry, recent Vaults
+
 **Image Gallery**:
 The ordered collection of all image occurrences in one note's current text, including unsaved edits, independent of heading boundaries, folded content or what the editor shows. Each insertion is its own occurrence, even of a repeated image; image-like text in code is none. The enlarged preview opens it at the clicked occurrence and browses it without wrapping. Unlike a Section, it is not bounded by headings. The Tag Timeline is an intentional exception: its gallery contains only the displayed tagged Section, but breadcrumbs retain the enclosing headings from the saved source note.
 _Avoid_: Album, slideshow, H1 gallery

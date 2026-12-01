@@ -70,6 +70,10 @@ final class AppModel {
     var noteDeletionConfirmation: NoteDeletionConfirmation?
     /// A Note Link copy waiting for the user to allow saving identity metadata.
     var noteLinkConfirmation: NoteLinkConfirmation?
+    /// A Note Link into another Vault, waiting for the user to allow switching.
+    var noteLinkVaultSwitch: NoteLinkVaultSwitch?
+    /// A Note Link whose Vault was not found, waiting for the user to locate its folder.
+    var noteLinkVaultLocation: NoteLinkVaultLocation?
     /// Section to scroll the editor to after following a wiki-link.
     var reveal: EditorReveal?
     let imagePreview = ImagePreviewPresentation()
@@ -85,7 +89,7 @@ final class AppModel {
     let brainConversation = BrainConversationState()
     var isBrainConversationPresented = false
 
-    @ObservationIgnored private let vaultLocationStore: VaultLocationStore
+    @ObservationIgnored let vaultLocationStore: VaultLocationStore
     @ObservationIgnored private let tabRestorationStore: TabRestorationStore
     @ObservationIgnored let moveToTrash: (URL) throws -> Void
     @ObservationIgnored let now: () -> Date
@@ -343,6 +347,8 @@ final class AppModel {
         resetBrainConversation()
         resetBrainRun(for: vault)
         self.vault = vault
+        // Remembered so Note Links can find this Vault again (ADR 0006).
+        vaultLocationStore.rememberLocation(of: vault, vaultID: try? vault.identity())
         restoreBrainConversation(for: vault)
         tabSession = TabSession()
         startBacklinks(for: vault)

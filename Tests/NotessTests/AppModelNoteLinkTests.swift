@@ -268,7 +268,7 @@ struct AppModelNoteLinkTests {
         #expect(model.document === active)
     }
 
-    @Test("a link into another Vault is reported without searching or switching Vaults")
+    @Test("a link into a Vault unknown on this Mac asks to locate it, without searching or switching Vaults")
     func otherVaultLinkIsReported() throws {
         let first = try NoteLinkFixture()
         try first.write("# Idea\n", to: "Idea.md")
@@ -285,12 +285,15 @@ struct AppModelNoteLinkTests {
 
         model.openNoteLink(link)
 
-        #expect(model.errorMessage?.contains("jiného Vaultu") == true)
+        let request = try #require(model.noteLinkVaultLocation)
+        #expect(request.problems.isEmpty)
+        #expect(model.noteLinkVaultSwitch == nil)
+        #expect(model.errorMessage == nil)
         #expect(model.document === active)
         #expect(model.vault?.rootURL == second.rootURL)
     }
 
-    @Test("a removed Vault identity file is reported as such, and copying again asks before creating a new one")
+    @Test("a removed Vault identity file is reported where the Vault was, and copying again asks before creating a new one")
     func removedVaultIdentityIsReported() throws {
         let fixture = try NoteLinkFixture()
         try fixture.write("# Idea\n", to: "Idea.md")
@@ -303,9 +306,11 @@ struct AppModelNoteLinkTests {
 
         model.openNoteLink(link)
 
-        #expect(model.errorMessage?.contains(Vault.identityFileName) == true)
-        #expect(model.errorMessage?.contains("nemá soubor") == true)
-        model.errorMessage = nil
+        let request = try #require(model.noteLinkVaultLocation)
+        #expect(request.problems.map(\.reason) == [.identityMissing])
+        #expect(request.problems.first.map { VaultLookup.isSameFolder($0.vault, Vault(rootURL: fixture.rootURL)) } == true)
+        #expect(request.problems.first?.reason.explanation.contains(Vault.identityFileName) == true)
+        model.cancelNoteLinkVaultLocation()
         model.copyNoteLink(.file(relativePath: "Idea.md"))
         let confirmation = try #require(model.noteLinkConfirmation)
         #expect(confirmation.createsVaultIdentity)
