@@ -19,6 +19,15 @@ struct SearchSectionTests {
     Body two
     """
 
+    @Test("leading front matter (e.g. a note's notess-id) is neither searched nor in the way of the title")
+    func frontMatterIsSkipped() {
+        let text = "---\nnotess-id: 7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c\n---\n# 2026-03-14\n\nÚvod dne\n\n## Kickoff\nBody\n"
+        let sections = SearchSection.split(text)
+        #expect(sections.map(\.title) == ["2026-03-14", "Kickoff"])
+        #expect(sections.map(\.body) == ["Úvod dne", "Body"])
+        #expect(SearchSection.split("---\ncreated: 2026-03-14\n---\n\nJen text\n").map(\.body) == ["Jen text"])
+    }
+
     @Test("the text before the first second-level heading is its own segment, then one per Section")
     func splitsIntoSections() {
         let sections = SearchSection.split(dailyEntry)

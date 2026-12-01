@@ -143,6 +143,22 @@ struct RootView: View {
             actions: deletionActions,
             message: { Text(deletionMessage(for: $0)) }
         )
+        .confirmationDialog(
+            model.noteLinkConfirmation.map { "Kopírovat odkaz na \($0.noteName)?" } ?? "Kopírovat odkaz na poznámku?",
+            isPresented: Binding(
+                get: { model.noteLinkConfirmation != nil },
+                set: { if !$0 { model.cancelNoteLinkCopy() } }
+            ),
+            titleVisibility: .visible,
+            presenting: model.noteLinkConfirmation,
+            actions: { confirmation in
+                Button(confirmation.savesUnsavedChanges ? "Uložit a kopírovat odkaz" : "Kopírovat odkaz") {
+                    model.confirmNoteLinkCopy()
+                }
+                Button("Zrušit", role: .cancel) { model.cancelNoteLinkCopy() }
+            },
+            message: { Text(noteLinkMessage(for: $0)) }
+        )
         .alert(
             "Chyba",
             isPresented: Binding(
@@ -152,6 +168,14 @@ struct RootView: View {
             actions: { Button("OK", role: .cancel) {} },
             message: { Text(model.errorMessage ?? "") }
         )
+    }
+
+    private func noteLinkMessage(for confirmation: NoteLinkConfirmation) -> String {
+        let metadata = "Aby odkaz vydržel přejmenování i přesun, Notess do poznámky uloží skrytou identitu "
+            + "(řádek notess-id v metadatech na začátku souboru)."
+        return confirmation.savesUnsavedChanges
+            ? metadata + " Uloží se přitom i současné neuložené změny poznámky."
+            : metadata
     }
 
     @ViewBuilder
@@ -196,7 +220,9 @@ struct RootView: View {
                 NoteTabBar(
                     session: model.tabSession,
                     onSelect: model.selectTab,
-                    onClose: onCloseTab
+                    onClose: onCloseTab,
+                    onCopyNoteLink: model.copyNoteLink(documentID:),
+                    canCopyNoteLink: { model.canCopyNoteLink(.document($0)) }
                 )
                 Divider()
             }

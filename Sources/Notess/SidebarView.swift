@@ -65,6 +65,7 @@ struct SidebarView: View {
                     Label("Dnes", systemImage: "calendar")
                 }
                 .contextMenu {
+                    CopyNoteLinkButton(relativePath: model.todayDailyEntry.relativePath, model: model)
                     DeleteNoteButton(
                         relativePath: model.todayDailyEntry.relativePath,
                         model: model
@@ -78,6 +79,10 @@ struct SidebarView: View {
                                     Label(day.isoString, systemImage: "doc.text")
                                         .tag(SidebarItem.day(day))
                                         .contextMenu {
+                                            CopyNoteLinkButton(
+                                                relativePath: DailyEntry(day: day).relativePath,
+                                                model: model
+                                            )
                                             DeleteNoteButton(
                                                 relativePath: DailyEntry(day: day).relativePath,
                                                 model: model
@@ -151,9 +156,24 @@ private struct FolderContents: View {
             Label(note.title, systemImage: "doc.text")
                 .tag(SidebarItem.note(note.relativePath))
                 .contextMenu {
+                    CopyNoteLinkButton(relativePath: note.relativePath, model: model)
                     DeleteNoteButton(relativePath: note.relativePath, model: model)
                 }
         }
+    }
+}
+
+private struct CopyNoteLinkButton: View {
+    let relativePath: String
+    let model: AppModel
+
+    var body: some View {
+        Button {
+            model.copyNoteLink(.file(relativePath: relativePath))
+        } label: {
+            Label("Kopírovat odkaz na poznámku", systemImage: "link")
+        }
+        .disabled(!model.canCopyNoteLink(.file(relativePath: relativePath)))
     }
 }
 

@@ -68,6 +68,8 @@ final class AppModel {
     var selectedFolder = ""
     var errorMessage: String?
     var noteDeletionConfirmation: NoteDeletionConfirmation?
+    /// A Note Link copy waiting for the user to allow saving identity metadata.
+    var noteLinkConfirmation: NoteLinkConfirmation?
     /// Section to scroll the editor to after following a wiki-link.
     var reveal: EditorReveal?
     let imagePreview = ImagePreviewPresentation()
@@ -87,6 +89,8 @@ final class AppModel {
     @ObservationIgnored private let tabRestorationStore: TabRestorationStore
     @ObservationIgnored let moveToTrash: (URL) throws -> Void
     @ObservationIgnored let now: () -> Date
+    /// Puts a copied Note Link on the clipboard; false when that failed.
+    @ObservationIgnored let writeToClipboard: (String) -> Bool
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var vaultReconciler: VaultReconciler?
     @ObservationIgnored private var backlinkGeneration = UUID()
@@ -128,6 +132,7 @@ final class AppModel {
         brainConversationConnection: @escaping BrainConversationConnectionFactory = CopilotACPConnection.factory,
         brainConversationStore: BrainConversationStore = BrainConversationStore(),
         moveToTrash: @escaping (URL) throws -> Void = FileTrash.moveToTrash,
+        writeToClipboard: @escaping (String) -> Bool = NoteLinkClipboard.write,
         now: @escaping () -> Date = Date.init,
         calendar: @escaping () -> Calendar = { .current }
     ) {
@@ -141,6 +146,7 @@ final class AppModel {
         self.makeBrainConversationConnection = brainConversationConnection
         self.brainConversationStore = brainConversationStore
         self.now = now
+        self.writeToClipboard = writeToClipboard
         self.taskOverview = TaskOverviewBrowser(now: now, calendar: calendar)
         if let saved = vaultLocationStore.savedVault() {
             open(saved)
@@ -299,14 +305,8 @@ final class AppModel {
             tabSession.documents.first(where: { $0.id == id })
         } ?? tabSession.activeDocument
         guard let document else { return true }
-        // Exactly the files this save wrote are the user's, not the Agent's.
-        defer { acceptUserWriteDuringBrainRun(of: document) }
         do {
-            try document.save()
-            refreshTree()
-            updateSearchIndex(forSaved: document)
-            persistTabs()
-            updateBacklinks(for: document)
+            try saveAndRefresh(document)
             return true
         } catch is NoteDocument.SaveError {
             // The file changed or vanished outside Notess: the tab's bar asks what to do.
@@ -317,6 +317,18 @@ final class AppModel {
             errorMessage = "Uložení se nezdařilo: \(error.localizedDescription)"
             return false
         }
+    }
+
+    /// Saves a note, open in a tab or loaded just for this save, and brings
+    /// the sidebar, search, tabs, backlinks and a running Brain Run in line.
+    func saveAndRefresh(_ document: NoteDocument) throws {
+        // Exactly the files this save wrote are the user's, not the Agent's.
+        defer { acceptUserWriteDuringBrainRun(of: document) }
+        try document.save()
+        refreshTree()
+        updateSearchIndex(forSaved: document)
+        persistTabs()
+        updateBacklinks(for: document)
     }
 
     @discardableResult
