@@ -49,6 +49,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue else { return }
         NSApp.activate()
         model.openNoteLink(text: text)
+        // A link that launched the app replaces the launch event that opens the
+        // main window, so open it as a click on the Dock icon would.
+        DispatchQueue.main.async {
+            guard !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+            _ = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
