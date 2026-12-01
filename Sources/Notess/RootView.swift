@@ -143,6 +143,22 @@ struct RootView: View {
             actions: deletionActions,
             message: { Text(deletionMessage(for: $0)) }
         )
+        .confirmationDialog(
+            model.noteLinkConfirmation.map { "Kopírovat odkaz na \($0.noteName)?" } ?? "Kopírovat odkaz na poznámku?",
+            isPresented: Binding(
+                get: { model.noteLinkConfirmation != nil },
+                set: { if !$0 { model.cancelNoteLinkCopy() } }
+            ),
+            titleVisibility: .visible,
+            presenting: model.noteLinkConfirmation,
+            actions: { confirmation in
+                Button(confirmation.savesUnsavedChanges ? "Uložit a kopírovat odkaz" : "Kopírovat odkaz") {
+                    model.confirmNoteLinkCopy()
+                }
+                Button("Zrušit", role: .cancel) { model.cancelNoteLinkCopy() }
+            },
+            message: { Text(noteLinkMessage(for: $0)) }
+        )
         .alert(
             "Chyba",
             isPresented: Binding(
@@ -152,6 +168,21 @@ struct RootView: View {
             actions: { Button("OK", role: .cancel) {} },
             message: { Text(model.errorMessage ?? "") }
         )
+    }
+
+    private func noteLinkMessage(for confirmation: NoteLinkConfirmation) -> String {
+        var parts = ["Aby odkaz vydržel přejmenování i přesun, Notess uloží skrytou identitu:"]
+        if confirmation.addsNoteIdentity {
+            parts.append("do poznámky řádek notess-id v metadatech na začátku souboru")
+        }
+        if confirmation.createsVaultIdentity {
+            parts.append("do kořene Vaultu soubor \(Vault.identityFileName)")
+        }
+        var message = parts[0] + " " + parts.dropFirst().joined(separator: " a ") + "."
+        if confirmation.savesUnsavedChanges {
+            message += " Uloží se přitom i současné neuložené změny poznámky."
+        }
+        return message
     }
 
     @ViewBuilder
@@ -196,7 +227,9 @@ struct RootView: View {
                 NoteTabBar(
                     session: model.tabSession,
                     onSelect: model.selectTab,
-                    onClose: onCloseTab
+                    onClose: onCloseTab,
+                    onCopyNoteLink: model.copyNoteLink(documentID:),
+                    canCopyNoteLink: { model.canCopyNoteLink(.document($0)) }
                 )
                 Divider()
             }

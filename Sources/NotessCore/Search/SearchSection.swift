@@ -24,7 +24,8 @@ public struct SearchSection: Hashable, Sendable {
     /// never inherited by later segments.
     public let tags: Set<String>
 
-    /// Splits a note at every second-level heading. Everything before the first
+    /// Splits a note at every second-level heading, leaving out a leading front
+    /// matter. Everything before the first
     /// one is a single segment, titled by its first-level heading when the note
     /// starts with one; after that a first-level heading ends the Section and
     /// starts a new segment. Headings inside code are not headings; deeper
@@ -38,14 +39,18 @@ public struct SearchSection: Hashable, Sendable {
         }
         let tagTokens = tokens.filter { $0.kind == .tag }
 
-        var spans: [(level: Int?, heading: NSRange?, start: Int)] = [(nil, nil, 0)]
+        // Front matter (`created:`, a note's `notess-id`) is metadata, not searchable text.
+        let contentStart = FrontMatter.contentOffset(in: text)
+        var spans: [(level: Int?, heading: NSRange?, start: Int)] = [(nil, nil, contentStart)]
         var isInPreamble = true
         for heading in headings {
             let start = string.lineRange(for: NSRange(location: heading.heading.location, length: 0)).location
+            guard start >= contentStart else { continue }
             if heading.level == 1 && isInPreamble {
-                let before = string.substring(to: start).trimmingCharacters(in: .whitespacesAndNewlines)
+                let before = string.substring(with: NSRange(location: contentStart, length: start - contentStart))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 if spans[0].heading == nil && before.isEmpty {
-                    spans[0] = (1, heading.heading, 0)
+                    spans[0] = (1, heading.heading, contentStart)
                 }
                 continue
             }

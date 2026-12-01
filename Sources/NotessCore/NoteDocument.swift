@@ -245,6 +245,15 @@ public final class NoteDocument: Identifiable {
         accept(disk)
     }
 
+    /// Replaces the text in memory on the app's behalf (e.g. adding identity
+    /// metadata), so an editor showing the note loads it. Unlike a reload from
+    /// disk, the text stays unsaved and staged attachments are kept.
+    public func replaceTextInMemory(_ newText: String) {
+        guard newText != text else { return }
+        text = newText
+        revision += 1
+    }
+
     private var knownDiskContent: String? {
         existsOnDisk ? baseline : nil
     }

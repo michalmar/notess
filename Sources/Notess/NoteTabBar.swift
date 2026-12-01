@@ -5,6 +5,9 @@ struct NoteTabBar: View {
     @Bindable var session: TabSession
     let onSelect: (NoteDocument.ID) -> Void
     let onClose: (NoteDocument.ID) -> Void
+    /// Copy Note Link for a tab, or nil where it is not offered (Brain Notes).
+    var onCopyNoteLink: ((NoteDocument.ID) -> Void)?
+    var canCopyNoteLink: (NoteDocument.ID) -> Bool = { _ in false }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -16,6 +19,12 @@ struct NoteTabBar: View {
                         onSelect: { onSelect(document.id) },
                         onClose: { onClose(document.id) }
                     )
+                    .contextMenu {
+                        if let onCopyNoteLink {
+                            Button("Kopírovat odkaz na poznámku") { onCopyNoteLink(document.id) }
+                                .disabled(!canCopyNoteLink(document.id))
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 8)
