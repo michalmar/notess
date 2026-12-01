@@ -6,6 +6,44 @@ import Testing
 @MainActor
 @Suite("Note Links through the app")
 struct AppModelNoteLinkTests {
+    @Test("the same heading URL is revealed after a confirmed Vault switch or explicit relocation",
+          arguments: [false, true])
+    func headingSurvivesVaultRouting(_ relocate: Bool) throws {
+        let fixture = try CrossVaultFixture()
+        let home = try fixture.makeVault("Home")
+        let work = try fixture.makeVault("Work")
+        try fixture.write("# Parent\n\n###### Target\nbody\n", to: "Idea.md", in: home)
+        let first = fixture.makeModel(opening: home)
+        let note = try #require(first.openExistingNote(relativePath: "Idea.md"))
+        let range = try #require(HeadingSection.split(note.text).last?.headingRange)
+        first.copyHeadingLink(documentID: note.id, headingRange: range)
+        first.confirmNoteLinkCopy()
+        let copied = try #require(fixture.clipboard.last)
+        let link = try #require(URL(string: copied))
+        let saved = try fixture.read("Idea.md", in: home)
+        first.chooseVault(at: work)
+        let destination = relocate ? fixture.folder("Moved Home") : home
+        if relocate { try FileManager.default.moveItem(at: home, to: destination) }
+        let model = fixture.makeModel(opening: work)
+
+        model.openNoteLink(link)
+        if relocate {
+            let request = try #require(model.noteLinkVaultLocation)
+            #expect(request.link.url == link)
+            model.locateNoteLinkVault(request, at: destination)
+        }
+        let request = try #require(model.noteLinkVaultSwitch)
+        #expect(request.link.url == link)
+        model.confirmNoteLinkVaultSwitch(request, .switchVault)
+
+        #expect(model.errorMessage == nil)
+        #expect(model.vault?.rootURL == destination)
+        let opened = try #require(model.document)
+        let revealed = try #require(model.reveal?.range)
+        #expect((opened.text as NSString).substring(with: revealed).hasPrefix("###### Target"))
+        #expect(try fixture.read("Idea.md", in: destination) == saved)
+    }
+
     @Test("copying the H1 before a Free Note's first save keeps metadata out of its filename")
     func firstFreeNoteHeadingLink() throws {
         let fixture = try NoteLinkFixture()
@@ -552,7 +590,7 @@ struct AppModelNoteLinkTests {
         #expect(model.document === active)
     }
 
-    @Test("a link into another Vault is reported without searching or switching Vaults")
+    @Test("a link into a Vault unknown on this Mac asks to locate it, without searching or switching Vaults")
     func otherVaultLinkIsReported() throws {
         let first = try NoteLinkFixture()
         try first.write("# Idea\n", to: "Idea.md")
@@ -569,12 +607,15 @@ struct AppModelNoteLinkTests {
 
         model.openNoteLink(link)
 
-        #expect(model.errorMessage?.contains("jiného Vaultu") == true)
+        let request = try #require(model.noteLinkVaultLocation)
+        #expect(request.problems.isEmpty)
+        #expect(model.noteLinkVaultSwitch == nil)
+        #expect(model.errorMessage == nil)
         #expect(model.document === active)
         #expect(model.vault?.rootURL == second.rootURL)
     }
 
-    @Test("a removed Vault identity file is reported as such, and copying again asks before creating a new one")
+    @Test("a removed Vault identity file is reported where the Vault was, and copying again asks before creating a new one")
     func removedVaultIdentityIsReported() throws {
         let fixture = try NoteLinkFixture()
         try fixture.write("# Idea\n", to: "Idea.md")
@@ -587,9 +628,11 @@ struct AppModelNoteLinkTests {
 
         model.openNoteLink(link)
 
-        #expect(model.errorMessage?.contains(Vault.identityFileName) == true)
-        #expect(model.errorMessage?.contains("nemá soubor") == true)
-        model.errorMessage = nil
+        let request = try #require(model.noteLinkVaultLocation)
+        #expect(request.problems.map(\.reason) == [.identityMissing])
+        #expect(request.problems.first.map { VaultLookup.isSameFolder($0.vault, Vault(rootURL: fixture.rootURL)) } == true)
+        #expect(request.problems.first?.reason.explanation.contains(Vault.identityFileName) == true)
+        model.cancelNoteLinkVaultLocation()
         model.copyNoteLink(.file(relativePath: "Idea.md"))
         let confirmation = try #require(model.noteLinkConfirmation)
         #expect(confirmation.createsVaultIdentity)

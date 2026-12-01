@@ -159,6 +159,49 @@ struct RootView: View {
             },
             message: { Text(noteLinkMessage(for: $0)) }
         )
+        .confirmationDialog(
+            model.noteLinkVaultSwitch.map { "Přepnout do Vaultu „\($0.vaultName)“?" } ?? "Přepnout Vault?",
+            isPresented: Binding(
+                get: { model.noteLinkVaultSwitch != nil },
+                set: { [shown = model.noteLinkVaultSwitch?.id] in if !$0 { model.cancelNoteLinkVaultSwitch(shown) } }
+            ),
+            titleVisibility: .visible,
+            presenting: model.noteLinkVaultSwitch,
+            actions: { request in
+                if request.hasUnsavedChanges {
+                    Button("Uložit a přepnout") { model.confirmNoteLinkVaultSwitch(request, .saveAndSwitch) }
+                    Button("Zahodit změny a přepnout", role: .destructive) {
+                        model.confirmNoteLinkVaultSwitch(request, .discardAndSwitch)
+                    }
+                } else {
+                    Button("Přepnout") { model.confirmNoteLinkVaultSwitch(request, .switchVault) }
+                }
+                Button("Zrušit", role: .cancel) { model.cancelNoteLinkVaultSwitch(request.id) }
+            },
+            message: { Text(noteLinkVaultSwitchMessage(for: $0)) }
+        )
+        .alert(
+            "Vault odkazu nebyl nalezen",
+            isPresented: Binding(
+                get: { model.noteLinkVaultLocation != nil },
+                set: { [shown = model.noteLinkVaultLocation?.id] in if !$0 { model.cancelNoteLinkVaultLocation(shown) } }
+            ),
+            presenting: model.noteLinkVaultLocation,
+            actions: { request in
+                Button("Najít Vault…") {
+                    // Let the alert close before the open panel runs modally.
+                    DispatchQueue.main.async {
+                        guard let folder = VaultPicker.locateFolder(for: request) else {
+                            model.cancelNoteLinkVaultLocation(request.id)
+                            return
+                        }
+                        model.locateNoteLinkVault(request, at: folder)
+                    }
+                }
+                Button("Zrušit", role: .cancel) { model.cancelNoteLinkVaultLocation(request.id) }
+            },
+            message: { Text(noteLinkVaultLocationMessage(for: $0)) }
+        )
         .alert(
             "Chyba",
             isPresented: Binding(
@@ -168,6 +211,28 @@ struct RootView: View {
             actions: { Button("OK", role: .cancel) {} },
             message: { Text(model.errorMessage ?? "") }
         )
+    }
+
+    private func noteLinkVaultSwitchMessage(for request: NoteLinkVaultSwitch) -> String {
+        var message = "Odkaz vede do jiného Vaultu (\(request.vault.displayPath)). "
+            + "Přepnutím se zavřou poznámky otevřené v tomto Vaultu."
+        if request.hasUnsavedChanges {
+            message += " Některé mají neuložené změny: ulož je, nebo je zahoď."
+        }
+        if request.stopsAgentOperation {
+            message += " Běžící Brain Run nebo odpověď Brainu se zastaví."
+        }
+        return message
+    }
+
+    private func noteLinkVaultLocationMessage(for request: NoteLinkVaultLocation) -> String {
+        guard !request.problems.isEmpty else {
+            return "Odkaz vede do Vaultu, který Notess na tomto Macu zatím neotevřel. "
+                + "Pokud ho tu máš, najdi jeho složku; Notess ji použije, jen když obsahuje jeho identitu."
+        }
+        let places = request.problems.map { "Složka \($0.vault.displayPath) \($0.reason.explanation)." }
+        return (places + ["Pokud Vault leží jinde, najdi jeho složku; Notess ji použije, jen když obsahuje jeho identitu."])
+            .joined(separator: "\n")
     }
 
     private func noteLinkMessage(for confirmation: NoteLinkConfirmation) -> String {
