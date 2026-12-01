@@ -26,11 +26,11 @@ To update, download and install the new stable release or preview the same way; 
 
 ### How stable releases are published
 
-To cut a release, bump `CFBundleShortVersionString` in `Support/Info.plist`, commit the change and merge it into `main`. Tag that merged commit as `vX.Y.Z`, matching the plist version exactly, and push the tag. For version 0.2.0, run these commands with the intended release commit checked out:
+To cut a release, bump `CFBundleShortVersionString` in `Support/Info.plist`, commit the change and merge it into `main`. Tag that merged commit as `vX.Y.Z`, matching the plist version exactly, and push the tag. For version 0.3.0, run these commands with the intended release commit checked out:
 
 ```sh
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 The [Versioned release workflow](.github/workflows/release.yml) runs on pushed `v*` tags and rejects a tag/version mismatch before building. It uses the same test steps, timeouts and verified Apple Silicon DMG build as the preview workflow below, then publishes a non-prerelease named **Notess X.Y.Z** with the DMG and marks it as the latest stable release. Notes record the source commit, commit date, build date and DMG SHA-256. Published version tags are not moved; use a new version for the next release.
