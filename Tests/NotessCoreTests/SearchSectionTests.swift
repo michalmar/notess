@@ -19,13 +19,22 @@ struct SearchSectionTests {
     Body two
     """
 
-    @Test("leading front matter (e.g. a note's notess-id) is neither searched nor in the way of the title")
+    @Test("a note's notess-id is not searched and leading front matter does not keep the title from its first segment")
     func frontMatterIsSkipped() {
         let text = "---\nnotess-id: 7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c\n---\n# 2026-03-14\n\nÚvod dne\n\n## Kickoff\nBody\n"
         let sections = SearchSection.split(text)
         #expect(sections.map(\.title) == ["2026-03-14", "Kickoff"])
         #expect(sections.map(\.body) == ["Úvod dne", "Body"])
-        #expect(SearchSection.split("---\ncreated: 2026-03-14\n---\n\nJen text\n").map(\.body) == ["Jen text"])
+    }
+
+    @Test("other front matter, such as a Brain Note's aliases, stays searchable in the first segment")
+    func otherFrontMatterIsSearched() {
+        let brainNote = "---\naliases: [Annie]\nnotess-id: 7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c\n---\n# Anna Nováková\n\nKolegyně\n"
+        let sections = SearchSection.split(brainNote)
+        #expect(sections.map(\.title) == ["Anna Nováková"])
+        #expect(sections.map(\.body) == ["aliases: [Annie]\nKolegyně"])
+        #expect(SearchSection.split("---\ncreated: 2026-03-14\n---\n\nJen text\n").map(\.body) == ["created: 2026-03-14\nJen text"])
+        #expect(SearchSection.split("---\naliases: [Annie]\n---\n").map(\.body) == ["aliases: [Annie]"])
     }
 
     @Test("front matter is recognised by the same line breaks as the Markdown lexer")

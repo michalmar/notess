@@ -25,8 +25,8 @@ public actor SearchIndex {
     /// - 6: Task occurrences of Daily Entries and Free Notes (`MarkdownTask`).
     /// - 7: Tasks keep their heading path, enclosing Tasks and duplicate rank.
     /// - 8: Duplicate Task source fingerprints and complete list ancestry.
-    /// - 9: Leading front matter (`created:`, `notess-id`) is not searched and
-    ///   does not keep a note's first-level heading from titling its first segment.
+    /// - 9: A note's `notess-id` is not searched, and leading front matter does
+    ///   not keep a note's first-level heading from titling its first segment.
     static let schemaVersion = 9
     private static let batchSize = 50
 

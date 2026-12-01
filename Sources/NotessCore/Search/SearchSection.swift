@@ -24,8 +24,9 @@ public struct SearchSection: Hashable, Sendable {
     /// never inherited by later segments.
     public let tags: Set<String>
 
-    /// Splits a note at every second-level heading, leaving out a leading front
-    /// matter. Everything before the first
+    /// Splits a note at every second-level heading; a leading front matter,
+    /// without the note's `notess-id`, belongs to the first segment's body.
+    /// Everything before the first
     /// one is a single segment, titled by its first-level heading when the note
     /// starts with one; after that a first-level heading ends the Section and
     /// starts a new segment. Headings inside code are not headings; deeper
@@ -39,8 +40,10 @@ public struct SearchSection: Hashable, Sendable {
         }
         let tagTokens = tokens.filter { $0.kind == .tag }
 
-        // Front matter (`created:`, a note's `notess-id`) is metadata, not searchable text.
+        // Front matter is searched with the first segment, except a note's
+        // `notess-id`, but it never keeps a leading `#` title from titling it.
         let contentStart = FrontMatter.contentOffset(in: text)
+        let frontMatter = NoteIdentity.frontMatterWithoutIdentity(in: text)
         var spans: [(level: Int?, heading: NSRange?, start: Int)] = [(nil, nil, contentStart)]
         var isInPreamble = true
         for heading in headings {
@@ -63,7 +66,9 @@ public struct SearchSection: Hashable, Sendable {
             let end = index + 1 < spans.count ? spans[index + 1].start : string.length
             let range = NSRange(location: span.start, length: end - span.start)
             let segment = string.substring(with: range)
-            guard !segment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            let leadingFrontMatter = index == 0 ? frontMatter : ""
+            guard !segment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !leadingFrontMatter.isEmpty
+            else { continue }
 
             var bodyStart = span.start
             if let heading = span.heading {
@@ -78,8 +83,9 @@ public struct SearchSection: Hashable, Sendable {
                     }
                 }
             }
-            let body = string.substring(with: NSRange(location: bodyStart, length: max(0, end - bodyStart)))
+            let content = string.substring(with: NSRange(location: bodyStart, length: max(0, end - bodyStart)))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
+            let body = [leadingFrontMatter, content].filter { !$0.isEmpty }.joined(separator: "\n")
             let tags = Set(tagTokens.filter { NSLocationInRange($0.range.location, range) }.map { token in
                 Tag.normalize(string.substring(with: NSRange(location: token.range.location + 1, length: token.range.length - 1)))
             })

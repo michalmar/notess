@@ -44,6 +44,14 @@ public enum NoteIdentity {
         id.uuidString.lowercased()
     }
 
+    /// The note's front matter lines without its identity, one per line;
+    /// empty when the note has no front matter.
+    static func frontMatterWithoutIdentity(in text: String) -> String {
+        guard let frontMatter = FrontMatter(text) else { return "" }
+        return frontMatter.lines.filter { value(ofKeyIn: $0) == nil }.joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private static func value(ofKeyIn line: Substring) -> String? {
         // Only top-level keys: nested mappings are indented.
         guard line.hasPrefix(key) else { return nil }
