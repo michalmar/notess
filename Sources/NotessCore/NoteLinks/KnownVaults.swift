@@ -32,10 +32,9 @@ extension VaultLocationStore {
     /// the identity last seen in that folder, so a later lookup can tell the
     /// user what happened to it.
     public func rememberLocation(of vault: Vault, vaultID: UUID?) {
-        let path = vault.rootURL.path(percentEncoded: false)
         var locations = knownLocations()
-        let previous = locations.firstIndex { $0.path == path }.map { locations.remove(at: $0) }
-        locations.append(KnownVaultLocation(path: path, vaultID: vaultID ?? previous?.vaultID))
+        let previous = locations.firstIndex { VaultLookup.isSameFolder($0.vault, vault) }.map { locations.remove(at: $0) }
+        locations.append(KnownVaultLocation(path: vault.rootURL.path(percentEncoded: false), vaultID: vaultID ?? previous?.vaultID))
         save(locations)
     }
 
@@ -44,12 +43,11 @@ extension VaultLocationStore {
     /// folder it was moved or renamed from). Folders still claiming the same
     /// identity are kept: they are copies, and links to it stay ambiguous.
     public func rememberVerifiedLocation(of vault: Vault, vaultID: UUID) {
-        let path = vault.rootURL.path(percentEncoded: false)
         let locations = knownLocations().filter { location in
-            location.path != path
+            !VaultLookup.isSameFolder(location.vault, vault)
                 && (location.vaultID != vaultID || VaultLookup.problem(at: location.vault, claiming: vaultID) == nil)
         }
-        save(locations + [KnownVaultLocation(path: path, vaultID: vaultID)])
+        save(locations + [KnownVaultLocation(path: vault.rootURL.path(percentEncoded: false), vaultID: vaultID)])
     }
 
     private func save(_ locations: [KnownVaultLocation]) {
@@ -101,8 +99,10 @@ public enum VaultLookup {
         }
         if matches.count == 1 { return .found(matches[0]) }
         if matches.count > 1 { return .ambiguous(matches) }
-        let problems = known.filter { $0.vaultID == vaultID }.compactMap { location in
-            problem(at: location.vault, claiming: vaultID).map { Problem(vault: location.vault, reason: $0) }
+        var reported = Set<String>()
+        let problems = known.filter { $0.vaultID == vaultID }.compactMap { location -> Problem? in
+            guard reported.insert(canonicalPath(of: location.vault)).inserted else { return nil }
+            return problem(at: location.vault, claiming: vaultID).map { Problem(vault: location.vault, reason: $0) }
         }
         return problems.isEmpty ? .unknown : .unavailable(problems)
     }

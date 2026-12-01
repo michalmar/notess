@@ -77,6 +77,11 @@ extension AppModel {
                 return
             }
             try ensureLinkedNoteExists(request.link, in: target)
+            if isAgentOperationActive && !request.stopsAgentOperation {
+                // An agent operation started while asking is never stopped unwarned.
+                noteLinkVaultSwitch = makeVaultSwitch(for: request.link, to: target)
+                return
+            }
             if hasUnsavedChanges {
                 switch decision {
                 case .switchVault:

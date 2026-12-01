@@ -150,6 +150,27 @@ struct AppModelCrossVaultNoteLinkTests {
         try await waitUntil { runner.cancelled }
     }
 
+    @Test("a Brain Run started while asking is warned about before switching stops it")
+    func brainRunStartedWhileAskingIsAskedAbout() async throws {
+        let setup = try TwoVaults()
+        let runner = HoldingRunner()
+        setup.fixture.runner = runner
+        let model = setup.fixture.makeModel(opening: setup.work)
+        model.openNoteLink(setup.link)
+        let request = try #require(model.noteLinkVaultSwitch)
+        #expect(!request.stopsAgentOperation)
+
+        model.startBrainRun()
+        try await waitUntil { runner.started }
+        model.confirmNoteLinkVaultSwitch(request, .switchVault)
+
+        #expect(model.vault?.rootURL == setup.work)
+        #expect(model.noteLinkVaultSwitch?.stopsAgentOperation == true)
+        #expect(model.isAgentOperationActive)
+        model.cancelBrainRun()
+        try await waitUntil { runner.cancelled }
+    }
+
     @Test("with no Vault open, a link to a known Vault opens it without asking")
     func noOpenVaultSwitchesDirectly() throws {
         let setup = try TwoVaults()
@@ -192,7 +213,11 @@ struct AppModelCrossVaultNoteLinkTests {
         let relaunched = fixture.makeModel(opening: setup.work)
         relaunched.openNoteLink(setup.link)
         #expect(relaunched.noteLinkVaultLocation == nil)
-        #expect(relaunched.noteLinkVaultSwitch?.vault.rootURL == moved)
+        let relaunchedSwitch = try #require(relaunched.noteLinkVaultSwitch)
+        #expect(relaunchedSwitch.vault.rootURL == moved)
+        relaunched.confirmNoteLinkVaultSwitch(relaunchedSwitch, .switchVault)
+        #expect(relaunched.vault?.rootURL == moved)
+        #expect(relaunched.document?.fileURL.lastPathComponent == "Idea.md")
     }
 
     @Test(
