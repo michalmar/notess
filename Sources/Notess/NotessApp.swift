@@ -34,6 +34,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sourceLineMenu = SourceLineMenuController()
     private var isWaitingForAgentOperationTermination = false
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Installed before launch completes, so a Note Link that launched the app is not lost.
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleGetURL(_:withReply:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
+    }
+
+    /// A `notess://` Note Link opened from another app (see ADR 0006).
+    @objc private func handleGetURL(_ event: NSAppleEventDescriptor, withReply reply: NSAppleEventDescriptor) {
+        guard let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue else { return }
+        NSApp.activate()
+        model.openNoteLink(text: text)
+        // A link that launched the app replaces the launch event that opens the
+        // main window, so open it as a click on the Dock icon would.
+        DispatchQueue.main.async {
+            guard !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+            _ = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when launched as a bare executable (`swift run`), harmless in the .app bundle.
         NSApp.setActivationPolicy(.regular)

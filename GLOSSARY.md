@@ -63,8 +63,24 @@ A `[[Note]]` reference to another note by its file name, optionally to one of it
 _Avoid_: Internal link, backlink (a backlink is a wiki-link seen from its target)
 
 **Note Link**:
-A reference usable outside Notess that opens a particular note, optionally at a heading of any level, in its Vault on the same Mac. It refers to the same destination after note moves or renames and heading renames; it neither publishes the note nor grants access to it.
+A reference usable outside Notess that opens a particular note, optionally at a heading of any level, in its Vault on the same Mac. It refers to the same destination after note moves or renames and heading renames; it neither publishes the note nor grants access to it. It names its destination only by the identities of the Vault and the note, never by title or path.
 _Avoid_: Section Link, shared link, Wiki-link
+
+**Note Identity**:
+The durable id a Note Link destination carries in its own Markdown (the `notess-id` front matter key, ADR 0006). It is added only when a link is first copied and survives moves and renames as long as the metadata is preserved.
+_Avoid_: Note ID in a registry, path id
+
+**Vault Identity**:
+The durable id stored in the Vault's hidden `.notess-vault.json` file, which tells a Note Link's Vault apart from other Vaults wherever the folder lives.
+_Avoid_: Vault path, Vault name
+
+**Heading Identity**:
+The durable identity of a particular H1-H6 heading, retained when that heading moves or is renamed. Two same-title headings are distinct destinations. A heading destination is not a Section.
+_Avoid_: Heading title id, heading ordinal, Section Identity
+
+**Known Vault Location**:
+A folder where this Mac last saw a Vault, with the Vault Identity read there, kept in local preferences. Note Links use it to find their Vault; when the Vault is no longer there, the user locates its new folder and Notess checks its identity before remembering it.
+_Avoid_: Vault registry, recent Vaults
 
 **Image Gallery**:
 The ordered collection of all image occurrences in one note's current text, including unsaved edits, independent of heading boundaries, folded content or what the editor shows. Each insertion is its own occurrence, even of a repeated image; image-like text in code is none. The enlarged preview opens it at the clicked occurrence and browses it without wrapping. Unlike a Section, it is not bounded by headings. The Tag Timeline is an intentional exception: its gallery contains only the displayed tagged Section, but breadcrumbs retain the enclosing headings from the saved source note.
@@ -74,6 +90,7 @@ _Avoid_: Album, slideshow, H1 gallery
 
 **Brain Note**:
 A note whose content is written and maintained solely by the Agent, capturing facts about one Entity distilled from the user's notes.
+Notess may save Note Link identity metadata after confirmation; this does not make the content user-editable.
 _Avoid_: Wiki page, summary, knowledge note
 
 **Citation**:

@@ -92,6 +92,31 @@ public final class MarkdownTextView: NSTextView {
         }
     }
 
+    public var onCopyHeadingLink: ((NSRange) -> Void)?
+
+    func addHeadingLinkItem(to menu: NSMenu, at location: Int) {
+        guard isSelectable, !hasMarkedText(), onCopyHeadingLink != nil,
+              let heading = HeadingSection.split(string).first(where: {
+                  $0.headingRange != nil && location >= $0.range.location
+                      && (location < $0.bodyRange.location || location == $0.headingRange?.upperBound)
+              }), let range = heading.headingRange else { return }
+        let item = NSMenuItem(
+            title: "Kopírovat odkaz na nadpis", action: #selector(copyHeadingLink(_:)), keyEquivalent: ""
+        )
+        item.target = self
+        item.representedObject = NSValue(range: range)
+        menu.insertItem(item, at: 0)
+    }
+
+    @objc private func copyHeadingLink(_ sender: NSMenuItem) {
+        guard isSelectable, let range = (sender.representedObject as? NSValue)?.rangeValue,
+              let onCopyHeadingLink else {
+            NSSound.beep()
+            return
+        }
+        onCopyHeadingLink(range)
+    }
+
     // MARK: Find in note
 
     lazy var find = EditorFind(textView: self)

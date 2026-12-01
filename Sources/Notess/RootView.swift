@@ -143,6 +143,65 @@ struct RootView: View {
             actions: deletionActions,
             message: { Text(deletionMessage(for: $0)) }
         )
+        .confirmationDialog(
+            model.noteLinkConfirmation.map { "Kopírovat odkaz na \($0.noteName)?" } ?? "Kopírovat odkaz na poznámku?",
+            isPresented: Binding(
+                get: { model.noteLinkConfirmation != nil },
+                set: { if !$0 { model.cancelNoteLinkCopy() } }
+            ),
+            titleVisibility: .visible,
+            presenting: model.noteLinkConfirmation,
+            actions: { confirmation in
+                Button(confirmation.savesUnsavedChanges ? "Uložit a kopírovat odkaz" : "Kopírovat odkaz") {
+                    model.confirmNoteLinkCopy()
+                }
+                Button("Zrušit", role: .cancel) { model.cancelNoteLinkCopy() }
+            },
+            message: { Text(noteLinkMessage(for: $0)) }
+        )
+        .confirmationDialog(
+            model.noteLinkVaultSwitch.map { "Přepnout do Vaultu „\($0.vaultName)“?" } ?? "Přepnout Vault?",
+            isPresented: Binding(
+                get: { model.noteLinkVaultSwitch != nil },
+                set: { [shown = model.noteLinkVaultSwitch?.id] in if !$0 { model.cancelNoteLinkVaultSwitch(shown) } }
+            ),
+            titleVisibility: .visible,
+            presenting: model.noteLinkVaultSwitch,
+            actions: { request in
+                if request.hasUnsavedChanges {
+                    Button("Uložit a přepnout") { model.confirmNoteLinkVaultSwitch(request, .saveAndSwitch) }
+                    Button("Zahodit změny a přepnout", role: .destructive) {
+                        model.confirmNoteLinkVaultSwitch(request, .discardAndSwitch)
+                    }
+                } else {
+                    Button("Přepnout") { model.confirmNoteLinkVaultSwitch(request, .switchVault) }
+                }
+                Button("Zrušit", role: .cancel) { model.cancelNoteLinkVaultSwitch(request.id) }
+            },
+            message: { Text(noteLinkVaultSwitchMessage(for: $0)) }
+        )
+        .alert(
+            "Vault odkazu nebyl nalezen",
+            isPresented: Binding(
+                get: { model.noteLinkVaultLocation != nil },
+                set: { [shown = model.noteLinkVaultLocation?.id] in if !$0 { model.cancelNoteLinkVaultLocation(shown) } }
+            ),
+            presenting: model.noteLinkVaultLocation,
+            actions: { request in
+                Button("Najít Vault…") {
+                    // Let the alert close before the open panel runs modally.
+                    DispatchQueue.main.async {
+                        guard let folder = VaultPicker.locateFolder(for: request) else {
+                            model.cancelNoteLinkVaultLocation(request.id)
+                            return
+                        }
+                        model.locateNoteLinkVault(request, at: folder)
+                    }
+                }
+                Button("Zrušit", role: .cancel) { model.cancelNoteLinkVaultLocation(request.id) }
+            },
+            message: { Text(noteLinkVaultLocationMessage(for: $0)) }
+        )
         .alert(
             "Chyba",
             isPresented: Binding(
@@ -152,6 +211,49 @@ struct RootView: View {
             actions: { Button("OK", role: .cancel) {} },
             message: { Text(model.errorMessage ?? "") }
         )
+    }
+
+    private func noteLinkVaultSwitchMessage(for request: NoteLinkVaultSwitch) -> String {
+        var message = "Odkaz vede do jiného Vaultu (\(request.vault.displayPath)). "
+            + "Přepnutím se zavřou poznámky otevřené v tomto Vaultu."
+        if request.hasUnsavedChanges {
+            message += " Některé mají neuložené změny: ulož je, nebo je zahoď."
+        }
+        if request.stopsAgentOperation {
+            message += " Běžící Brain Run nebo odpověď Brainu se zastaví."
+        }
+        return message
+    }
+
+    private func noteLinkVaultLocationMessage(for request: NoteLinkVaultLocation) -> String {
+        guard !request.problems.isEmpty else {
+            return "Odkaz vede do Vaultu, který Notess na tomto Macu zatím neotevřel. "
+                + "Pokud ho tu máš, najdi jeho složku; Notess ji použije, jen když obsahuje jeho identitu."
+        }
+        let places = request.problems.map { "Složka \($0.vault.displayPath) \($0.reason.explanation)." }
+        return (places + ["Pokud Vault leží jinde, najdi jeho složku; Notess ji použije, jen když obsahuje jeho identitu."])
+            .joined(separator: "\n")
+    }
+
+    private func noteLinkMessage(for confirmation: NoteLinkConfirmation) -> String {
+        var parts = ["Aby odkaz vydržel přejmenování i přesun, Notess uloží skrytou identitu:"]
+        if confirmation.addsNoteIdentity {
+            parts.append("do poznámky řádek notess-id v metadatech na začátku souboru")
+        }
+        if confirmation.savesHeadingDestination {
+            parts.append("k nadpisu komentář notess-id (podtržený nadpis převede na zápis s #)")
+        }
+        if confirmation.createsVaultIdentity {
+            parts.append("do kořene Vaultu soubor \(Vault.identityFileName)")
+        }
+        var message = parts[0] + " " + parts.dropFirst().joined(separator: " a ") + "."
+        if confirmation.savesUnsavedChanges {
+            message += " Uloží se přitom i současné neuložené změny poznámky."
+        }
+        if confirmation.isBrainNote {
+            message += " Brain Note zůstane jen pro čtení. Notess uloží pouze metadata odkazu; její obsah dál spravuje Agent."
+        }
+        return message
     }
 
     @ViewBuilder
@@ -196,7 +298,9 @@ struct RootView: View {
                 NoteTabBar(
                     session: model.tabSession,
                     onSelect: model.selectTab,
-                    onClose: onCloseTab
+                    onClose: onCloseTab,
+                    onCopyNoteLink: model.copyNoteLink(documentID:),
+                    canCopyNoteLink: { model.canCopyNoteLink(.document($0)) }
                 )
                 Divider()
             }
@@ -214,6 +318,7 @@ struct RootView: View {
                     backlinks: model.backlinks,
                     onOpenWikiLink: { model.openWikiLink($0) },
                     onOpenTag: { model.openTagTimeline($0) },
+                    onCopyHeadingLink: { model.copyHeadingLink(documentID: document.id, headingRange: $0) },
                     onOpenBacklink: { model.openBacklink($0) },
                     onPasteImageFailure: { error in
                         model.errorMessage = "Obrázek se nepodařilo vložit: \(error.localizedDescription)"

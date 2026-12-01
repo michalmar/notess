@@ -50,7 +50,7 @@ public struct HeadingSection: Hashable, Sendable {
             let ownEnd = next < headings.count
                 ? string.lineRange(for: headings[next].range).location : string.length
             var bodyStart = NSMaxRange(string.lineRange(for: heading.range))
-            if !string.substring(with: heading.range).trimmingCharacters(in: .whitespaces).hasPrefix("#"),
+            if !NoteSection.isATXHeading(string.substring(with: heading.range)),
                bodyStart < end {
                 bodyStart = NSMaxRange(string.lineRange(for: NSRange(location: bodyStart, length: 0)))
             }

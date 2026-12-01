@@ -56,7 +56,7 @@ public enum FreeNote {
 
     private static func heading(in line: String) -> String? {
         guard line.hasPrefix("# ") || line == "#" else { return nil }
-        return String(line.dropFirst(1)).trimmingCharacters(in: .whitespaces)
+        return String(HeadingIdentity.removingMetadata(from: line).dropFirst(1)).trimmingCharacters(in: .whitespaces)
     }
 
     /// A file name stem (no extension) that is safe on the file system.

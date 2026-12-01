@@ -19,6 +19,34 @@ struct SearchSectionTests {
     Body two
     """
 
+    @Test("a note's notess-id is not searched and leading front matter does not keep the title from its first segment")
+    func frontMatterIsSkipped() {
+        let text = "---\nnotess-id: 7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c\n---\n# 2026-03-14\n\nÚvod dne\n\n## Kickoff\nBody\n"
+        let sections = SearchSection.split(text)
+        #expect(sections.map(\.title) == ["2026-03-14", "Kickoff"])
+        #expect(sections.map(\.body) == ["Úvod dne", "Body"])
+    }
+
+    @Test("other front matter, such as a Brain Note's aliases, stays searchable in the first segment")
+    func otherFrontMatterIsSearched() {
+        let brainNote = "---\naliases: [Annie]\nnotess-id: 7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c\n---\n# Anna Nováková\n\nKolegyně\n"
+        let sections = SearchSection.split(brainNote)
+        #expect(sections.map(\.title) == ["Anna Nováková"])
+        #expect(sections.map(\.body) == ["aliases: [Annie]\nKolegyně"])
+        #expect(SearchSection.split("---\ncreated: 2026-03-14\n---\n\nJen text\n").map(\.body) == ["created: 2026-03-14\nJen text"])
+        #expect(SearchSection.split("---\naliases: [Annie]\n---\n").map(\.body) == ["aliases: [Annie]"])
+    }
+
+    @Test("front matter is recognised by the same line breaks as the Markdown lexer")
+    func frontMatterFollowsLexerLineBreaks() {
+        // U+2028 is no line break for the lexer: there is no front matter, so the
+        // first line is ordinary text before "# H", which therefore titles nothing.
+        let sections = SearchSection.split("---\u{2028}x\n# H\n---\nbody\n")
+        #expect(sections.map(\.title) == [nil])
+        #expect(sections.first?.body.hasPrefix("---\u{2028}x") == true)
+        #expect(SearchSection.split("---\r\nnotess-id: x\r\n---\r\n# T\r\n\r\nBody\r\n").map(\.title) == ["T"])
+    }
+
     @Test("the text before the first second-level heading is its own segment, then one per Section")
     func splitsIntoSections() {
         let sections = SearchSection.split(dailyEntry)

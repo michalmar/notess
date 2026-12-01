@@ -94,6 +94,7 @@ extension MarkdownTextView {
         addCopyAsHTMLItem(to: menu)
         let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
         addHeadingFoldItem(to: menu, at: index)
+        addHeadingLinkItem(to: menu, at: index)
         guard isEditable, !hasMarkedText() else { return menu }
         let selection = selectedRange()
         if index < selection.location || index > selection.upperBound {

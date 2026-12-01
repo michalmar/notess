@@ -43,6 +43,11 @@ public final class NoteDocument: Identifiable {
     /// the note knows to load the new text.
     public private(set) var revision = 0
 
+    /// Increases whenever the app replaces `text` in memory on the user's
+    /// behalf (`replaceTextInMemory`), so an editor showing the note takes the
+    /// new text in place, without reloading.
+    public private(set) var textReplacement = 0
+
     /// The folder a new Free Note will be saved into; its file name is
     /// derived from the `# Title` heading at the first save.
     @ObservationIgnored private var pendingFreeNoteFolder: URL?
@@ -164,6 +169,60 @@ public final class NoteDocument: Identifiable {
         accept(snapshot)
     }
 
+    /// The read-only exception for Brain Notes: derive only identity metadata
+    /// from unchanged content, never persist arbitrary in-memory edits.
+    public func saveLinkIdentity(noteID: UUID, heading: (id: UUID, range: NSRange)? = nil) throws {
+        lastSaveWrittenFileURLs = []
+        guard isReadOnly, !hasUnsavedChanges, existsOnDisk else {
+            throw LinkIdentityError.contentChanged
+        }
+        let disk = try Self.readDisk(fileURL)
+        guard disk == knownDiskContent else {
+            recordExternalChange(disk)
+            throw disk == nil ? SaveError.deletedOnDisk : SaveError.changedOnDisk
+        }
+        var updated = text
+        if let heading {
+            guard let destination = HeadingIdentity.destinations(in: text).first(where: { $0.range == heading.range }) else {
+                throw HeadingIdentity.Failure.missing
+            }
+            switch destination.identity {
+            case .none:
+                updated = try HeadingIdentity.adding(heading.id, at: heading.range, to: updated)
+            case .id(let existing) where existing == heading.id:
+                _ = try HeadingIdentity.resolve(existing, in: text)
+            default:
+                throw LinkIdentityError.identityChanged
+            }
+        }
+        switch NoteIdentity.lookup(in: text) {
+        case .none:
+            updated = NoteIdentity.adding(noteID, to: updated)
+        case .id(let existing) where existing == noteID:
+            break
+        default:
+            throw LinkIdentityError.identityChanged
+        }
+        guard updated != text else { return }
+        try Data(updated.utf8).write(to: fileURL, options: .atomic)
+        lastSaveWrittenFileURLs = [fileURL]
+        replaceTextInMemory(updated)
+        accept(updated)
+    }
+
+    public enum LinkIdentityError: LocalizedError {
+        case contentChanged, identityChanged
+
+        public var errorDescription: String? {
+            switch self {
+            case .contentChanged:
+                "Brain Note má neuložené změny nebo chybí na disku. Notess smí uložit jen metadata odkazu, ne její obsah."
+            case .identityChanged:
+                "Metadata notess-id se změnila nebo jsou poškozená. Notess je nepřepsal."
+            }
+        }
+    }
+
     /// Compares the file with the last known content and reacts to an outside change.
     /// Unreadable files are ignored until they can be read again.
     @discardableResult
@@ -243,6 +302,15 @@ public final class NoteDocument: Identifiable {
     public func keepMine() {
         guard case .modified(let disk) = externalChange else { return }
         accept(disk)
+    }
+
+    /// Replaces the text in memory on the app's behalf (e.g. adding identity
+    /// metadata), so an editor showing the note takes it in place. Unlike a
+    /// reload from disk, the text stays unsaved and staged attachments are kept.
+    public func replaceTextInMemory(_ newText: String) {
+        guard newText != text else { return }
+        text = newText
+        textReplacement += 1
     }
 
     private var knownDiskContent: String? {

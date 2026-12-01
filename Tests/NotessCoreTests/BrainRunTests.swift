@@ -87,6 +87,67 @@ struct BrainRunTests {
         #expect(BrainRunChanges(since: record.snapshot, current: try VaultFileSnapshot.capture(of: temp.vault)).isEmpty)
     }
 
+    @Test("a maintenance rewrite retains original Note Links across heading renames and removals",
+          arguments: [false, true])
+    func linkedBrainNoteMaintenance(_ existingInstructions: Bool) async throws {
+        let noteID = UUID(uuidString: "bf931b7d-63b0-4d3e-83c7-611a62fce0e1")!
+        let keptID = UUID(uuidString: "b2e9bf88-313a-46e8-8014-a449553a414c")!
+        let removedID = UUID(uuidString: "519c5802-6af2-45dd-8cf0-5bfaf231daaf")!
+        let vaultID = try temp.vault.ensureIdentity()
+        let originalURL = NoteLink(vaultID: vaultID, noteID: noteID, headingID: keptID).url
+        let removedURL = NoteLink(vaultID: vaultID, noteID: noteID, headingID: removedID).url
+        let path = "_brain/people/Anna.md"
+        let original = """
+        ---
+        aliases: [Annie]
+        notess-id: bf931b7d-63b0-4d3e-83c7-611a62fce0e1
+        ---
+        # Anna
+        ## Work <!-- notess-id: b2e9bf88-313a-46e8-8014-a449553a414c -->
+        - Old fact. [[Plan#Goals]]
+        ## Removed <!-- notess-id: 519c5802-6af2-45dd-8cf0-5bfaf231daaf -->
+        - Stale fact. [[Plan#Goals]]
+
+        """
+        try temp.write(original, to: path)
+        if existingInstructions {
+            try temp.write("# My existing instructions\nKeep Citations.\n", to: "_brain/AGENTS.md")
+        }
+        let root = temp.vault.rootURL
+        let outcome = await brainRun { command, _ in
+            // A deterministic Agent stands in for maintenance, using the existing
+            // Markdown as its source and retaining identity on the renamed heading.
+            #expect(command.arguments[1].contains("Preserve Note Link identities"))
+            #expect(command.arguments[1].contains("notess-id: <uuid>"))
+            #expect(command.arguments[1].contains("<!-- notess-id: <uuid> -->"))
+            let file = root.appending(path: path)
+            let before = try String(contentsOf: file, encoding: .utf8)
+            let retained = try #require(before.range(of: "## Removed"))
+            let rewritten = String(before[..<retained.lowerBound])
+                .replacingOccurrences(of: "## Work", with: "###### Current work")
+                .replacingOccurrences(of: "Old fact.", with: "Updated fact.")
+                + "## Removed\n- Different destination, same title. [[Plan#Goals]]\n"
+            try rewritten.write(to: file, atomically: true, encoding: .utf8)
+            return 0
+        }.run(log: { _ in })
+
+        #expect(outcome == .succeeded(processed: 2))
+        let followed = try NoteLink(url: originalURL)
+        #expect(temp.vault.savedNotePaths(withIdentity: followed.noteID) == [path])
+        let rewritten = try temp.read(path)
+        let revealed = try HeadingIdentity.resolve(try #require(followed.headingID), in: rewritten)
+        #expect((rewritten as NSString).substring(with: revealed)
+            == "###### Current work <!-- notess-id: b2e9bf88-313a-46e8-8014-a449553a414c -->")
+        #expect(rewritten.contains("Updated fact. [[Plan#Goals]]"))
+        let removed = try NoteLink(url: removedURL)
+        #expect(throws: HeadingIdentity.Failure.self) {
+            try HeadingIdentity.resolve(try #require(removed.headingID), in: rewritten)
+        }
+        if existingInstructions {
+            #expect(try temp.read("_brain/AGENTS.md") == "# My existing instructions\nKeep Citations.\n")
+        }
+    }
+
     @Test("the next run processes only what changed since, and nothing when nothing changed")
     func nextRun() async throws {
         _ = await brainRun { _, _ in 0 }.run(log: { _ in })
