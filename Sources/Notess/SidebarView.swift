@@ -109,6 +109,9 @@ struct SidebarView: View {
                         ForEach(group.notes) { note in
                             Label(note.title, systemImage: "brain")
                                 .tag(SidebarItem.note(note.relativePath))
+                                .contextMenu {
+                                    CopyNoteLinkButton(relativePath: note.relativePath, model: model)
+                                }
                         }
                     } label: {
                         Label(group.title, systemImage: "folder")

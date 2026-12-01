@@ -47,7 +47,7 @@ struct NoteEditorScreen: View {
                 onOpenWikiLink: onOpenWikiLink,
                 onOpenWebLink: onOpenWebLink,
                 onOpenTag: onOpenTag,
-                onCopyHeadingLink: document.isReadOnly ? nil : onCopyHeadingLink,
+                onCopyHeadingLink: onCopyHeadingLink,
                 isEditable: !document.isReadOnly,
                 isInteractionEnabled: !isImagePreviewPresented,
                 noteURL: document.fileURL,

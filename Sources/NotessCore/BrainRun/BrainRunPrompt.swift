@@ -51,7 +51,8 @@ public enum BrainRunPrompt {
         not available; use the file tools.
         6. **Removing a Brain Note:** you cannot delete files. When a Brain Note has no facts left, \
         overwrite it with empty content; Notess deletes empty Brain Notes after the run.
-        7. Do not ask questions. When done, reply with a short list of the Brain Notes you created, \
+        7. \(BrainInstructions.noteLinkPreservationRule)
+        8. Do not ask questions. When done, reply with a short list of the Brain Notes you created, \
         changed or emptied.
         """
     }

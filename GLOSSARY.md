@@ -90,6 +90,7 @@ _Avoid_: Album, slideshow, H1 gallery
 
 **Brain Note**:
 A note whose content is written and maintained solely by the Agent, capturing facts about one Entity distilled from the user's notes.
+Notess may save Note Link identity metadata after confirmation; this does not make the content user-editable.
 _Avoid_: Wiki page, summary, knowledge note
 
 **Citation**:

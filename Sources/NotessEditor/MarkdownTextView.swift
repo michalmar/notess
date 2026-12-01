@@ -95,7 +95,7 @@ public final class MarkdownTextView: NSTextView {
     public var onCopyHeadingLink: ((NSRange) -> Void)?
 
     func addHeadingLinkItem(to menu: NSMenu, at location: Int) {
-        guard isSelectable, isEditable, !hasMarkedText(), onCopyHeadingLink != nil,
+        guard isSelectable, !hasMarkedText(), onCopyHeadingLink != nil,
               let heading = HeadingSection.split(string).first(where: {
                   $0.headingRange != nil && location >= $0.range.location
                       && (location < $0.bodyRange.location || location == $0.headingRange?.upperBound)
@@ -109,7 +109,7 @@ public final class MarkdownTextView: NSTextView {
     }
 
     @objc private func copyHeadingLink(_ sender: NSMenuItem) {
-        guard isSelectable, isEditable, let range = (sender.representedObject as? NSValue)?.rangeValue,
+        guard isSelectable, let range = (sender.representedObject as? NSValue)?.rangeValue,
               let onCopyHeadingLink else {
             NSSound.beep()
             return

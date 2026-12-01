@@ -5,7 +5,7 @@ struct NoteTabBar: View {
     @Bindable var session: TabSession
     let onSelect: (NoteDocument.ID) -> Void
     let onClose: (NoteDocument.ID) -> Void
-    /// Copy Note Link for a tab, or nil where it is not offered (Brain Notes).
+    /// Copy Note Link for the invoked tab, including read-only Brain Notes.
     var onCopyNoteLink: ((NoteDocument.ID) -> Void)?
     var canCopyNoteLink: (NoteDocument.ID) -> Bool = { _ in false }
 
