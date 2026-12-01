@@ -72,12 +72,12 @@ public struct NoteSection: Hashable, Sendable {
     /// The text of a heading line: ATX markers and the optional closing `#`s are
     /// removed; a setext heading line is already plain text.
     static func title(of line: String) -> String {
-        var text = line.trimmingCharacters(in: .whitespaces)
-        if let metadata = HeadingIdentity.metadataRange(in: text) {
-            text = (text as NSString).substring(to: metadata.location).trimmingCharacters(in: .whitespaces)
-        }
-        guard text.hasPrefix("#") else { return text }
+        let hasIdentity = HeadingIdentity.metadataRange(in: line) != nil
+        var text = HeadingIdentity.removingMetadata(from: line).trimmingCharacters(in: .whitespaces)
+        guard isATXHeading(text) else { return text }
         text = String(text.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespaces)
+        // Hashes before a trailing comment are content, not ATX closing markers.
+        if hasIdentity { return text }
         if let lastSpace = text.lastIndex(where: { $0 == " " || $0 == "\t" }),
            text[text.index(after: lastSpace)...].allSatisfy({ $0 == "#" }) {
             text = String(text[..<lastSpace]).trimmingCharacters(in: .whitespaces)
@@ -85,6 +85,14 @@ public struct NoteSection: Hashable, Sendable {
             text = ""
         }
         return text
+    }
+
+    static func isATXHeading(_ line: String) -> Bool {
+        let text = line.drop(while: { $0 == " " || $0 == "\t" })
+        let hashes = text.prefix(while: { $0 == "#" }).count
+        guard (1...6).contains(hashes) else { return false }
+        let rest = text.dropFirst(hashes)
+        return rest.isEmpty || rest.first == " " || rest.first == "\t"
     }
 
     static func normalize(_ name: String) -> String {

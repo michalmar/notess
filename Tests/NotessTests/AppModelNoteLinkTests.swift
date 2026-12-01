@@ -6,6 +6,25 @@ import Testing
 @MainActor
 @Suite("Note Links through the app")
 struct AppModelNoteLinkTests {
+    @Test("copying the H1 before a Free Note's first save keeps metadata out of its filename")
+    func firstFreeNoteHeadingLink() throws {
+        let fixture = try NoteLinkFixture()
+        let model = fixture.makeModel()
+        model.newFreeNote()
+        let note = try #require(model.document)
+        note.text += "Idea"
+        let range = try #require(HeadingSection.split(note.text).last?.headingRange)
+        model.copyHeadingLink(documentID: note.id, headingRange: range)
+        model.confirmNoteLinkCopy()
+        #expect(note.fileURL.lastPathComponent == "Idea.md")
+        #expect(note.displayName == "Idea")
+        #expect(fixture.fileExists("Idea.md"))
+        model.openNoteLink(try fixture.copiedLink())
+        #expect(model.document === note)
+        #expect(model.errorMessage == nil)
+        #expect(model.reveal != nil)
+    }
+
     @Test("copy then follow targets every heading level and setext syntax", arguments: [
         "# Same", "## Same", "### Same", "#### Same", "##### Same", "###### Same",
         "Same\n====", "Same\n----",

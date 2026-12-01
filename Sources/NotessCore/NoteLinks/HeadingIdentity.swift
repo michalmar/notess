@@ -23,6 +23,11 @@ public enum HeadingIdentity {
         return value.range
     }
 
+    static func removingMetadata(from line: String) -> String {
+        guard let range = metadataRange(in: line) else { return line }
+        return (line as NSString).substring(to: range.location).trimmingCharacters(in: .whitespaces)
+    }
+
     public enum Failure: LocalizedError {
         case missing, malformed, duplicate
 
@@ -52,7 +57,7 @@ public enum HeadingIdentity {
         let string = text as NSString
         let line = string.substring(with: range)
         let comment = " <!-- notess-id: \(NoteIdentity.format(id)) -->"
-        if line.hasPrefix("#") {
+        if NoteSection.isATXHeading(line) {
             let replacement = String(repeating: "#", count: heading.level) + " " + NoteSection.title(of: line) + comment
             return string.replacingCharacters(in: range, with: replacement)
         }

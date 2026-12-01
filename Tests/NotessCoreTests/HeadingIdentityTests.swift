@@ -4,6 +4,19 @@ import Testing
 
 @Suite("Durable heading destinations")
 struct HeadingIdentityTests {
+    @Test("a hash-prefixed setext title remains literal and retains its Tag after linking",
+          arguments: ["#topic\n====\n", "#######\n----\n"])
+    func hashPrefixedSetext(_ text: String) throws {
+        let range = try #require(HeadingIdentity.destinations(in: text).first?.range)
+        let id = UUID(uuidString: "d270c46d-0067-47a2-8b10-a87ed76b03ad")!
+        let updated = try HeadingIdentity.adding(id, at: range, to: text)
+        let title = String(text.prefix(while: { $0 != "\n" }))
+        let level = text.contains("====") ? "#" : "##"
+        #expect(updated == "\(level) \(title) <!-- notess-id: d270c46d-0067-47a2-8b10-a87ed76b03ad -->\n")
+        #expect(HeadingSection.split(updated).first?.title == title)
+        #expect(Tag.tags(in: updated).map(\.name) == Tag.tags(in: text).map(\.name))
+    }
+
     @Test("code examples do not become identity destinations or lose their literal title")
     func literalCodeMarkers() throws {
         let id = UUID(uuidString: "d270c46d-0067-47a2-8b10-a87ed76b03ad")!
