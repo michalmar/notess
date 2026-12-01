@@ -19,6 +19,7 @@ struct NoteEditorScreen: View {
     var onOpenWebLink: (URL) -> Void = { _ = SystemWebLinkOpener.open($0) }
     /// Receives the normalised name of a clicked Tag.
     var onOpenTag: ((String) -> Void)?
+    var onCopyHeadingLink: ((NSRange) -> Void)?
     var onOpenBacklink: (Backlink) -> Void = { _ in }
     var onPasteImageFailure: (Error) -> Void = { _ in }
     var onCopyAsHTMLFailure: (Error) -> Void = { _ in }
@@ -46,6 +47,7 @@ struct NoteEditorScreen: View {
                 onOpenWikiLink: onOpenWikiLink,
                 onOpenWebLink: onOpenWebLink,
                 onOpenTag: onOpenTag,
+                onCopyHeadingLink: document.isReadOnly ? nil : onCopyHeadingLink,
                 isEditable: !document.isReadOnly,
                 isInteractionEnabled: !isImagePreviewPresented,
                 noteURL: document.fileURL,

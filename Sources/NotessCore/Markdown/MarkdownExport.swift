@@ -300,6 +300,9 @@ private struct Renderer {
         case .listItem:
             start = line.listLine?.contentStart ?? start
         case .heading:
+            if let metadata = HeadingIdentity.metadataRange(in: text.substring(with: line.range)) {
+                end = line.range.location + metadata.location
+            }
             // Leading heading markers and the whitespace after them.
             var advanced = true
             while advanced {

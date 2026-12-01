@@ -31,6 +31,7 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate, NSTextLayoutMa
     private var selection: NSRange?
     /// The line of the delimiter row shown for `selection`.
     private var shownDelimiterRow: NSRange?
+    private var shownIdentityHeading: NSRange?
 
     init(style: MarkdownEditorStyle = .standard) {
         self.style = style
@@ -103,12 +104,19 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate, NSTextLayoutMa
         if let shown = shownDelimiterRow, !TableLayout.selection(range, touches: shown, in: string) {
             stale.append(shown)
         }
+        if let shown = shownIdentityHeading, !TableLayout.selection(range, touches: shown, in: string) {
+            stale.append(shown)
+        }
         for location in Set([range.location, range.upperBound]) where location <= string.length {
             let line = string.lineRange(for: NSRange(location: location, length: 0))
             if line.length > 0,
                let row = storage.attribute(.notessTableRow, at: line.location, effectiveRange: nil) as? TableRowDecoration,
                row.kind == .delimiter {
                 stale.append(line)
+            }
+            if let heading = headingTokens.first(where: { NSLocationInRange(location, string.lineRange(for: $0.range)) }),
+               HeadingIdentity.metadataRange(in: string.substring(with: heading.range)) != nil {
+                stale.append(string.lineRange(for: heading.range))
             }
         }
         for line in stale where line.upperBound <= string.length {
@@ -147,10 +155,27 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate, NSTextLayoutMa
            shown.upperBound > storage.length || NSIntersectionRange(shown, update.range).length > 0 {
             shownDelimiterRow = nil
         }
+        if let shown = shownIdentityHeading,
+           shown.upperBound > storage.length || NSIntersectionRange(shown, update.range).length > 0 {
+            shownIdentityHeading = nil
+        }
         storage.setAttributes(baseAttributes, range: update.range)
         for layer in 0..<3 {
             for token in update.tokens where Self.layer(of: token.kind) == layer {
                 apply(token, to: storage)
+            }
+            for token in update.tokens {
+                guard case .heading = token.kind,
+                      let metadata = HeadingIdentity.metadataRange(in: (storage.string as NSString).substring(with: token.range))
+                else { continue }
+                let range = NSRange(location: token.range.location + metadata.location, length: metadata.length)
+                let line = (storage.string as NSString).lineRange(for: token.range)
+                let isEditing = selection.map { TableLayout.selection($0, touches: line, in: storage.mutableString) } == true
+                storage.addAttributes([
+                    .font: NSFont.monospacedSystemFont(ofSize: isEditing ? 9 : 0.1, weight: .regular),
+                    .foregroundColor: isEditing ? style.colors.syntaxMarker : NSColor.clear,
+                ], range: range)
+                if isEditing { shownIdentityHeading = line }
             }
         }
         for table in update.tables {

@@ -73,7 +73,7 @@ public struct SearchSection: Hashable, Sendable {
                     let underline = string.lineRange(for: NSRange(location: bodyStart, length: 0))
                     let line = string.substring(with: underline).trimmingCharacters(in: .whitespacesAndNewlines)
                     if !line.isEmpty, line.allSatisfy({ $0 == "=" || $0 == "-" }),
-                       !string.substring(with: heading).hasPrefix("#") {
+                       !NoteSection.isATXHeading(string.substring(with: heading)) {
                         bodyStart = min(end, NSMaxRange(underline))
                     }
                 }

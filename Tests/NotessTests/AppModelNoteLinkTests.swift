@@ -6,6 +6,326 @@ import Testing
 @MainActor
 @Suite("Note Links through the app")
 struct AppModelNoteLinkTests {
+    @Test("the same heading URL is revealed after a confirmed Vault switch or explicit relocation",
+          arguments: [false, true])
+    func headingSurvivesVaultRouting(_ relocate: Bool) throws {
+        let fixture = try CrossVaultFixture()
+        let home = try fixture.makeVault("Home")
+        let work = try fixture.makeVault("Work")
+        try fixture.write("# Parent\n\n###### Target\nbody\n", to: "Idea.md", in: home)
+        let first = fixture.makeModel(opening: home)
+        let note = try #require(first.openExistingNote(relativePath: "Idea.md"))
+        let range = try #require(HeadingSection.split(note.text).last?.headingRange)
+        first.copyHeadingLink(documentID: note.id, headingRange: range)
+        first.confirmNoteLinkCopy()
+        let copied = try #require(fixture.clipboard.last)
+        let link = try #require(URL(string: copied))
+        let saved = try fixture.read("Idea.md", in: home)
+        first.chooseVault(at: work)
+        let destination = relocate ? fixture.folder("Moved Home") : home
+        if relocate { try FileManager.default.moveItem(at: home, to: destination) }
+        let model = fixture.makeModel(opening: work)
+
+        model.openNoteLink(link)
+        if relocate {
+            let request = try #require(model.noteLinkVaultLocation)
+            #expect(request.link.url == link)
+            model.locateNoteLinkVault(request, at: destination)
+        }
+        let request = try #require(model.noteLinkVaultSwitch)
+        #expect(request.link.url == link)
+        model.confirmNoteLinkVaultSwitch(request, .switchVault)
+
+        #expect(model.errorMessage == nil)
+        #expect(model.vault?.rootURL == destination)
+        let opened = try #require(model.document)
+        let revealed = try #require(model.reveal?.range)
+        #expect((opened.text as NSString).substring(with: revealed).hasPrefix("###### Target"))
+        #expect(try fixture.read("Idea.md", in: destination) == saved)
+    }
+
+    @Test("copying the H1 before a Free Note's first save keeps metadata out of its filename")
+    func firstFreeNoteHeadingLink() throws {
+        let fixture = try NoteLinkFixture()
+        let model = fixture.makeModel()
+        model.newFreeNote()
+        let note = try #require(model.document)
+        note.text += "Idea"
+        let range = try #require(HeadingSection.split(note.text).last?.headingRange)
+        model.copyHeadingLink(documentID: note.id, headingRange: range)
+        model.confirmNoteLinkCopy()
+        #expect(note.fileURL.lastPathComponent == "Idea.md")
+        #expect(note.displayName == "Idea")
+        #expect(fixture.fileExists("Idea.md"))
+        model.openNoteLink(try fixture.copiedLink())
+        #expect(model.document === note)
+        #expect(model.errorMessage == nil)
+        #expect(model.reveal != nil)
+    }
+
+    @Test("copy then follow targets every heading level and setext syntax", arguments: [
+        "# Same", "## Same", "### Same", "#### Same", "##### Same", "###### Same",
+        "Same\n====", "Same\n----",
+    ])
+    func copyHeadingAndFollow(_ heading: String) throws {
+        let fixture = try NoteLinkFixture()
+        try fixture.write("# Parent\n\n\(heading)\n\nBody\n", to: "Idea.md")
+        try fixture.write("# Other\n", to: "Other.md")
+        let model = fixture.makeModel()
+        let idea = try #require(model.openExistingNote(relativePath: "Idea.md"))
+        let target = try #require(HeadingSection.split(idea.text).last?.headingRange)
+        _ = model.openExistingNote(relativePath: "Other.md")
+
+        model.copyHeadingLink(documentID: idea.id, headingRange: target)
+
+        #expect(fixture.clipboard.isEmpty)
+        #expect(model.noteLinkConfirmation != nil)
+        model.confirmNoteLinkCopy()
+        let link = try fixture.copiedLink()
+        #expect(link.absoluteString.contains("&heading="))
+        #expect(try fixture.read("Idea.md") == idea.text)
+        model.openNoteLink(link)
+
+        #expect(model.errorMessage == nil)
+        #expect(model.document === idea)
+        let revealed = try #require(model.reveal)
+        #expect(revealed.documentID == AnyHashable(idea.id))
+        #expect((idea.text as NSString).substring(with: revealed.range).contains("Same"))
+        #expect(NoteSection.find("Same", in: idea.text) != nil)
+    }
+
+    @Test("the same heading URLs survive rename, reordering, restart and note relocation")
+    func durableSameTitleHeadings() throws {
+        let fixture = try NoteLinkFixture()
+        try fixture.write("## Same\nfirst\n\n## Same\nsecond\n", to: "Idea.md")
+        let model = fixture.makeModel()
+        let idea = try #require(model.openExistingNote(relativePath: "Idea.md"))
+        var heading = try #require(HeadingSection.split(idea.text).first?.headingRange)
+        model.copyHeadingLink(documentID: idea.id, headingRange: heading)
+        model.confirmNoteLinkCopy()
+        let first = try fixture.copiedLink()
+        heading = try #require(HeadingSection.split(idea.text).last?.headingRange)
+        model.copyHeadingLink(documentID: idea.id, headingRange: heading)
+        model.confirmNoteLinkCopy()
+        let second = try fixture.copiedLink()
+        #expect(first != second)
+        let lines = idea.text.components(separatedBy: "\n")
+        let headings = lines.filter { $0.hasPrefix("## Same") }
+        try #require(headings.count == 2)
+        let frontMatter = lines.prefix { !$0.hasPrefix("##") }.joined(separator: "\n")
+        try fixture.write(
+            frontMatter + "\n" + headings[1] + "\nsecond\n\n"
+                + headings[0].replacingOccurrences(of: "Same", with: "Renamed") + "\nfirst\n",
+            to: "Archive/Renamed.md"
+        )
+        try FileManager.default.removeItem(at: fixture.url("Idea.md"))
+        let restarted = fixture.makeModel()
+
+        restarted.openNoteLink(first)
+        #expect(restarted.errorMessage == nil)
+        let note = try #require(restarted.document)
+        let firstRange = try #require(restarted.reveal?.range)
+        #expect((note.text as NSString).substring(with: firstRange).hasPrefix("## Renamed"))
+        restarted.openNoteLink(second)
+        #expect(restarted.document === note)
+        let secondRange = try #require(restarted.reveal?.range)
+        #expect((note.text as NSString).substring(with: secondRange).hasPrefix("## Same"))
+        #expect(secondRange.location < firstRange.location)
+    }
+
+    @Test("copy and follow a persisted heading use unsaved text without saving edits or staged attachments")
+    func dirtyHeadingResolution() throws {
+        let fixture = try NoteLinkFixture()
+        try fixture.write("## Target\nbody\n", to: "Idea.md")
+        try fixture.write("# Other\n", to: "Other.md")
+        let model = fixture.makeModel()
+        let idea = try #require(model.openExistingNote(relativePath: "Idea.md"))
+        model.copyHeadingLink(documentID: idea.id, headingRange: NSRange(location: 0, length: 9))
+        model.confirmNoteLinkCopy()
+        let link = try fixture.copiedLink()
+        let saved = try fixture.read("Idea.md")
+        let attachment = idea.stageAttachment(data: Data("image".utf8), fileExtension: "png")
+        idea.text = idea.text.replacingOccurrences(of: "## Target", with: "Preamble\n\n## Renamed")
+            + "\n" + attachment.markdown
+        let current = idea.text
+        let revision = idea.revision
+        let range = try #require(HeadingSection.split(current).last?.headingRange)
+        _ = model.openExistingNote(relativePath: "Other.md")
+        let count = model.tabSession.documents.count
+
+        model.copyHeadingLink(documentID: idea.id, headingRange: range)
+        #expect(model.noteLinkConfirmation == nil)
+        #expect(fixture.clipboard == [link.absoluteString, link.absoluteString])
+        model.openNoteLink(link)
+
+        #expect(model.errorMessage == nil)
+        #expect(model.document === idea)
+        #expect(model.reveal?.range == range)
+        #expect(model.tabSession.documents.count == count)
+        #expect(idea.text == current)
+        #expect(idea.revision == revision)
+        #expect(idea.hasUnsavedChanges)
+        #expect(idea.stagedAttachmentData(relativePath: attachment.relativePath) == Data("image".utf8))
+        #expect(try fixture.read("Idea.md") == saved)
+        #expect(!fixture.fileExists(attachment.relativePath))
+    }
+
+    @Test("a new heading in a dirty note needs a confirmed save even with a persisted note identity")
+    func unsavedHeadingNeedsSave() throws {
+        let fixture = try NoteLinkFixture()
+        try fixture.write("## Existing\nbody\n", to: "Idea.md")
+        let model = fixture.makeModel()
+        let idea = try #require(model.openExistingNote(relativePath: "Idea.md"))
+        model.copyNoteLink(documentID: idea.id)
+        model.confirmNoteLinkCopy()
+        let saved = try fixture.read("Idea.md")
+        idea.text += "\n###### New\nunsaved\n"
+        let range = try #require(HeadingSection.split(idea.text).last?.headingRange)
+        model.copyHeadingLink(documentID: idea.id, headingRange: range)
+        #expect(model.noteLinkConfirmation?.savesUnsavedChanges == true)
+        #expect(fixture.clipboard.count == 1)
+        model.cancelNoteLinkCopy()
+        #expect(try fixture.read("Idea.md") == saved)
+        model.copyHeadingLink(documentID: idea.id, headingRange: range)
+        model.confirmNoteLinkCopy()
+        let link = try fixture.copiedLink()
+        #expect(fixture.clipboard.count == 2)
+        #expect(!idea.hasUnsavedChanges)
+        #expect(try fixture.read("Idea.md").contains("unsaved") == true)
+        model.openNoteLink(link)
+        #expect(model.errorMessage == nil)
+        #expect(model.reveal != nil)
+    }
+
+    @Test("a damaged saved heading identity is not silently repaired by copying a dirty tab")
+    func damagedSavedHeadingDoesNotCopy() throws {
+        let fixture = try NoteLinkFixture()
+        try fixture.write("## Target\nbody\n", to: "Idea.md")
+        let model = fixture.makeModel()
+        let idea = try #require(model.openExistingNote(relativePath: "Idea.md"))
+        model.copyHeadingLink(documentID: idea.id, headingRange: NSRange(location: 0, length: 9))
+        model.confirmNoteLinkCopy()
+        let saved = try fixture.read("Idea.md")
+        let damaged = saved.replacingOccurrences(of: "<!-- notess-id:", with: "<!-- notess-id broken:")
+        try fixture.write(damaged, to: "Idea.md")
+        let range = try #require(HeadingSection.split(idea.text).last?.headingRange)
+
+        model.copyHeadingLink(documentID: idea.id, headingRange: range)
+
+        #expect(model.errorMessage?.contains("poškozená") == true)
+        #expect(model.noteLinkConfirmation == nil)
+        #expect(fixture.clipboard.count == 1)
+        #expect(try fixture.read("Idea.md") == damaged)
+    }
+
+    @Test("missing, stripped, malformed, duplicated or code-only unsaved headings never fall back to saved text",
+          arguments: ["deleted", "stripped", "malformed", "duplicate", "code"])
+    func invalidUnsavedHeading(_ change: String) throws {
+        let fixture = try NoteLinkFixture()
+        try fixture.write("## Target\nbody\n", to: "Idea.md")
+        try fixture.write("# Other\n", to: "Other.md")
+        let model = fixture.makeModel()
+        let idea = try #require(model.openExistingNote(relativePath: "Idea.md"))
+        model.copyHeadingLink(documentID: idea.id, headingRange: NSRange(location: 0, length: 9))
+        model.confirmNoteLinkCopy()
+        let link = try fixture.copiedLink()
+        let saved = try fixture.read("Idea.md")
+        let heading = try #require(HeadingSection.split(saved).last?.headingRange)
+        let line = (saved as NSString).substring(with: heading)
+        let replacement: String
+        switch change {
+        case "stripped": replacement = "## Target"
+        case "malformed": replacement = line.replacingOccurrences(of: "-->", with: "broken")
+        case "duplicate": replacement = line + "\n" + line
+        case "code": replacement = "```\n" + line + "\n```"
+        default: replacement = ""
+        }
+        idea.text = (saved as NSString).replacingCharacters(in: heading, with: replacement)
+        let current = idea.text
+        let other = try #require(model.openExistingNote(relativePath: "Other.md"))
+        let count = model.tabSession.documents.count
+
+        model.openNoteLink(link)
+
+        #expect(model.errorMessage != nil)
+        #expect(model.document === other)
+        #expect(model.reveal == nil)
+        #expect(model.tabSession.documents.count == count)
+        #expect(idea.text == current)
+        #expect(try fixture.read("Idea.md") == saved)
+        if change == "duplicate" || change == "malformed" {
+            model.errorMessage = nil
+            let range = try #require(HeadingSection.split(current).last?.headingRange)
+            model.copyHeadingLink(documentID: idea.id, headingRange: range)
+            #expect(model.errorMessage != nil)
+            #expect(model.noteLinkConfirmation == nil)
+            #expect(fixture.clipboard.count == 1)
+        }
+    }
+
+    @Test("unsaved Daily Entry heading copy cancellation and save conflicts preserve clipboard and edits",
+          arguments: ["cancel", "conflict", "changed", "confirm"])
+    func dailyHeadingSaveOutcomes(_ outcome: String) throws {
+        let fixture = try NoteLinkFixture()
+        let model = fixture.makeModel()
+        let daily = try #require(model.document)
+        daily.text += "## Plan\nmy edits\n"
+        let range = try #require(HeadingSection.split(daily.text).last?.headingRange)
+        let original = daily.text
+        fixture.clipboard = ["unchanged"]
+        model.copyHeadingLink(documentID: daily.id, headingRange: range)
+        #expect(model.noteLinkConfirmation?.savesUnsavedChanges == true)
+        #expect(!fixture.fileExists(model.todayDailyEntry.relativePath))
+        switch outcome {
+        case "cancel": model.cancelNoteLinkCopy()
+        case "conflict":
+            try fixture.write("External\n", to: model.todayDailyEntry.relativePath)
+            model.confirmNoteLinkCopy()
+        case "changed":
+            daily.text += "typed while confirming"
+            model.confirmNoteLinkCopy()
+        default:
+            model.confirmNoteLinkCopy()
+        }
+        if outcome == "confirm" {
+            #expect(fixture.clipboard.count == 2)
+            #expect(!daily.hasUnsavedChanges)
+            model.openNoteLink(try fixture.copiedLink())
+            #expect(model.errorMessage == nil)
+            #expect(model.reveal != nil)
+            #expect(try fixture.read(model.todayDailyEntry.relativePath) == daily.text)
+        } else {
+            #expect(fixture.clipboard == ["unchanged"])
+            #expect(daily.text == original + (outcome == "changed" ? "typed while confirming" : ""))
+            #expect(daily.hasUnsavedChanges)
+            if outcome == "conflict" {
+                #expect(try fixture.read(model.todayDailyEntry.relativePath) == "External\n")
+            } else {
+                #expect(!fixture.fileExists(model.todayDailyEntry.relativePath))
+            }
+            if outcome != "cancel" { #expect(model.errorMessage != nil) }
+        }
+    }
+
+    @Test("heading persistence write failure leaves the existing clipboard and user's text untouched")
+    func headingWriteFailure() throws {
+        let fixture = try NoteLinkFixture()
+        try fixture.write("## Target\nbody\n", to: "Notes/Idea.md")
+        let model = fixture.makeModel()
+        let idea = try #require(model.openExistingNote(relativePath: "Notes/Idea.md"))
+        fixture.clipboard = ["unchanged"]
+        model.copyHeadingLink(documentID: idea.id, headingRange: NSRange(location: 0, length: 9))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: fixture.url("Notes").path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fixture.url("Notes").path) }
+
+        model.confirmNoteLinkCopy()
+
+        #expect(fixture.clipboard == ["unchanged"])
+        #expect(model.errorMessage != nil)
+        #expect(idea.text == "## Target\nbody\n")
+        #expect(try fixture.read("Notes/Idea.md") == idea.text)
+    }
+
     @Test("a first copied link asks to save identity, then follows back to the note")
     func copyConfirmAndFollow() throws {
         let fixture = try NoteLinkFixture()
@@ -231,7 +551,7 @@ struct AppModelNoteLinkTests {
         #expect(try fixture.read("Notes/Idea.md") == text)
     }
 
-    @Test("malformed, foreign and heading URLs are rejected with an error", arguments: [
+    @Test("malformed and foreign URLs are rejected with an error", arguments: [
         "notess://open?vault=x&note=y",
         "notess://open?note=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c",
         "notess://other?vault=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&note=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c",
@@ -239,6 +559,8 @@ struct AppModelNoteLinkTests {
         "notess://open?vault=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&note=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&extra=1",
         "notess://open?vault=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&note=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c#Idea",
         "https://open?vault=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&note=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c",
+        "notess://open?vault=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&note=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&heading=bad",
+        "notess://open?vault=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&note=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&heading=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c&heading=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c",
     ])
     func malformedURLsAreRejected(_ string: String) throws {
         let fixture = try NoteLinkFixture()
@@ -252,8 +574,8 @@ struct AppModelNoteLinkTests {
         #expect(model.tabSession.documents.count == 1)
     }
 
-    @Test("a heading link is reported as not yet supported")
-    func headingLinkNotSupported() throws {
+    @Test("a heading link with a missing destination is reported without navigation")
+    func missingHeadingLink() throws {
         let fixture = try NoteLinkFixture()
         try fixture.write("# Idea\n", to: "Notes/Idea.md")
         let model = fixture.makeModel()
@@ -264,7 +586,7 @@ struct AppModelNoteLinkTests {
 
         model.openNoteLink(try #require(URL(string: link + "&heading=7d3f4bb1-1b0e-4c5e-9a43-6d1f0a1e2b3c")))
 
-        #expect(model.errorMessage?.contains("nadpis") == true)
+        #expect(model.errorMessage?.lowercased().contains("nadpis") == true)
         #expect(model.document === active)
     }
 

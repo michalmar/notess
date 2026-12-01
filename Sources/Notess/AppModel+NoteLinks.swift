@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import NotessCore
+import NotessEditor
 
 /// Which note a Copy Note Link action was invoked on: an open tab or a
 /// saved note in the sidebar that may not be open.
@@ -21,6 +22,13 @@ struct NoteLinkConfirmation: Identifiable, Equatable {
     let createsVaultIdentity: Bool
     /// The note's current unsaved edits will be saved along with the metadata.
     let savesUnsavedChanges: Bool
+    var heading: HeadingLinkSelection? = nil
+    var savesHeadingDestination = false
+}
+
+struct HeadingLinkSelection: Equatable {
+    let range: NSRange
+    let text: String
 }
 
 enum NoteLinkClipboard {
@@ -42,17 +50,31 @@ extension AppModel {
     /// identity yet, or the note's identity is not saved, asks first
     /// (`noteLinkConfirmation`); the clipboard changes only once it is saved.
     func copyNoteLink(_ source: NoteLinkSource) {
+        copyNoteLink(source, heading: nil)
+    }
+
+    func copyHeadingLink(documentID: NoteDocument.ID, headingRange: NSRange) {
+        guard let document = tabSession.documents.first(where: { $0.id == documentID }) else {
+            reportNoteLinkCopyFailure(NoteLinkFailure.missingNote)
+            return
+        }
+        copyNoteLink(.document(documentID), heading: HeadingLinkSelection(range: headingRange, text: document.text))
+    }
+
+    private func copyNoteLink(_ source: NoteLinkSource, heading: HeadingLinkSelection?) {
         do {
-            let plan = try noteLinkCopyPlan(for: source)
+            let plan = try noteLinkCopyPlan(for: source, heading: heading)
             if let vaultID = plan.vaultID, !plan.needsNoteSave {
-                putOnClipboard(NoteLink(vaultID: vaultID, noteID: plan.noteID))
+                putOnClipboard(NoteLink(vaultID: vaultID, noteID: plan.noteID, headingID: plan.headingID))
             } else {
                 noteLinkConfirmation = NoteLinkConfirmation(
                     source: source,
                     noteName: plan.target.displayName,
-                    addsNoteIdentity: plan.needsNoteSave,
+                    addsNoteIdentity: plan.addsNoteIdentity,
                     createsVaultIdentity: plan.vaultID == nil,
-                    savesUnsavedChanges: plan.needsNoteSave && plan.target.document?.hasUnsavedChanges == true
+                    savesUnsavedChanges: plan.needsNoteSave && plan.target.document?.hasUnsavedChanges == true,
+                    heading: heading,
+                    savesHeadingDestination: plan.needsHeadingSave
                 )
             }
         } catch {
@@ -74,14 +96,14 @@ extension AppModel {
         noteLinkConfirmation = nil
         do {
             // The note may have changed while the dialog was open: plan again.
-            let plan = try noteLinkCopyPlan(for: confirmation.source)
+            let plan = try noteLinkCopyPlan(for: confirmation.source, heading: confirmation.heading)
             guard let vault else { return }
             let vaultID = try plan.vaultID ?? vault.ensureIdentity()
             vaultLocationStore.rememberLocation(of: vault, vaultID: vaultID)
             if plan.needsNoteSave {
-                try saveIdentity(plan.noteID, of: plan.target)
+                try saveIdentity(plan.noteID, headingID: plan.headingID, heading: confirmation.heading, of: plan.target)
             }
-            putOnClipboard(NoteLink(vaultID: vaultID, noteID: plan.noteID))
+            putOnClipboard(NoteLink(vaultID: vaultID, noteID: plan.noteID, headingID: plan.headingID))
         } catch {
             reportNoteLinkCopyFailure(error)
         }
@@ -109,12 +131,22 @@ extension AppModel {
         let matches = noteCandidates(in: vault).filter { $0.identity == .id(link.noteID) }
         guard let match = matches.first else { throw NoteLinkFailure.missingNote }
         guard matches.count == 1 else { throw NoteLinkFailure.ambiguous(matches.map(\.displayName)) }
+        let headingRange: NSRange?
+        if let headingID = link.headingID {
+            let text = try match.document?.text ?? String(contentsOf: match.fileURL, encoding: .utf8)
+            headingRange = try HeadingIdentity.resolve(headingID, in: text)
+        } else {
+            headingRange = nil
+        }
         reveal = nil
         if let document = match.document {
             selectTab(documentID: document.id)
             sidebarMode = .journal
         } else if let relativePath = match.relativePath {
             openNote(relativePath: relativePath)
+        }
+        if let headingRange, let document {
+            reveal = EditorReveal(documentID: document.id, range: headingRange)
         }
     }
 
@@ -127,18 +159,26 @@ extension AppModel {
         let noteID: UUID
         /// The identity is missing from the saved file or the note's current text.
         let needsNoteSave: Bool
+        let addsNoteIdentity: Bool
+        let headingID: UUID?
+        let needsHeadingSave: Bool
     }
 
-    private func noteLinkCopyPlan(for source: NoteLinkSource) throws -> CopyPlan {
+    private func noteLinkCopyPlan(for source: NoteLinkSource, heading: HeadingLinkSelection? = nil) throws -> CopyPlan {
         guard let vault else { throw NoteLinkFailure.noVault }
         let target = try noteLinkTarget(for: source)
         guard !target.isReadOnly else { throw NoteLinkFailure.readOnly }
         let vaultID = try vault.identity()
 
         let saved: NoteIdentity.Lookup
+        let savedText: String
         switch NoteDocument.readDiskState(at: target.fileURL) {
-        case .content(let text): saved = NoteIdentity.lookup(in: text)
-        case .missing: saved = .none
+        case .content(let text):
+            savedText = text
+            saved = NoteIdentity.lookup(in: text)
+        case .missing:
+            savedText = ""
+            saved = .none
         case .unreadable: throw NoteLinkFailure.unreadable
         }
         let current = target.document.map { NoteIdentity.lookup(in: $0.text) } ?? saved
@@ -163,16 +203,58 @@ extension AppModel {
         }
         let isSaved = current == .id(noteID) && saved == .id(noteID)
             && target.document?.existsOnDisk != false
-        return CopyPlan(target: target, vaultID: vaultID, noteID: noteID, needsNoteSave: !isSaved)
+        var headingID: UUID?
+        var headingSaved = true
+        if let heading {
+            let text = target.document?.text ?? savedText
+            guard text == heading.text else { throw NoteLinkFailure.headingChanged }
+            let headings = HeadingIdentity.destinations(in: text)
+            let savedHeadings = HeadingIdentity.destinations(in: savedText)
+            guard !(headings + savedHeadings).contains(where: { $0.identity == .malformed }) else {
+                throw HeadingIdentity.Failure.malformed
+            }
+            guard let destination = headings.first(where: { $0.range == heading.range }) else {
+                throw HeadingIdentity.Failure.missing
+            }
+            switch destination.identity {
+            case .malformed: throw HeadingIdentity.Failure.malformed
+            case .none:
+                headingID = UUID()
+                headingSaved = false
+            case .id(let id):
+                _ = try HeadingIdentity.resolve(id, in: text)
+                if savedHeadings.contains(where: { $0.identity == .id(id) }) {
+                    _ = try HeadingIdentity.resolve(id, in: savedText)
+                } else {
+                    headingSaved = false
+                }
+                headingID = id
+            }
+        }
+        return CopyPlan(
+            target: target, vaultID: vaultID, noteID: noteID,
+            needsNoteSave: !isSaved || !headingSaved, addsNoteIdentity: !isSaved,
+            headingID: headingID, needsHeadingSave: !headingSaved
+        )
     }
 
     /// Adds the identity to the note's text where missing and saves it,
     /// through its tab when it is open.
-    private func saveIdentity(_ noteID: UUID, of target: NoteLinkTarget) throws {
+    private func saveIdentity(
+        _ noteID: UUID, headingID: UUID?, heading: HeadingLinkSelection?, of target: NoteLinkTarget
+    ) throws {
         let document = try target.document ?? NoteDocument.open(fileURL: target.fileURL, newFileContent: "")
         let original = document.text
-        if NoteIdentity.lookup(in: original) == .none {
-            document.replaceTextInMemory(NoteIdentity.adding(noteID, to: original))
+        var updated = original
+        if let heading, let headingID,
+           HeadingIdentity.destinations(in: original).first(where: { $0.range == heading.range })?.identity == NoteIdentity.Lookup.none {
+            updated = try HeadingIdentity.adding(headingID, at: heading.range, to: updated)
+        }
+        if NoteIdentity.lookup(in: updated) == .none {
+            updated = NoteIdentity.adding(noteID, to: updated)
+        }
+        if updated != original {
+            document.replaceTextInMemory(updated)
         }
         let withIdentity = document.text
         do {
@@ -301,6 +383,7 @@ enum NoteLinkFailure: LocalizedError, Equatable {
     case unreadable
     case malformedIdentity
     case unsavedIdentityChange
+    case headingChanged
 
     var errorDescription: String? {
         switch self {
@@ -323,6 +406,8 @@ enum NoteLinkFailure: LocalizedError, Equatable {
             "Metadata notess-id v poznámce jsou poškozená. Oprav je nebo je odstraň."
         case .unsavedIdentityChange:
             "Metadata notess-id v poznámce se liší od uloženého souboru. Nejdřív poznámku ulož."
+        case .headingChanged:
+            "Poznámka se od výběru nadpisu změnila. Vyber nadpis znovu a zopakuj kopírování odkazu."
         }
     }
 }

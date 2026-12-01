@@ -83,6 +83,7 @@ public struct MarkdownEditor: NSViewRepresentable {
     private let onOpenWikiLink: ((WikiLink) -> Void)?
     private let onOpenWebLink: ((URL) -> Void)?
     private let onOpenTag: ((String) -> Void)?
+    private let onCopyHeadingLink: ((NSRange) -> Void)?
     private let onTextChange: (String) -> Void
     private let noteURL: URL?
     private let onPasteImage: ((Data, String) -> String?)?
@@ -113,6 +114,7 @@ public struct MarkdownEditor: NSViewRepresentable {
         onOpenWikiLink: ((WikiLink) -> Void)? = nil,
         onOpenWebLink: ((URL) -> Void)? = nil,
         onOpenTag: ((String) -> Void)? = nil,
+        onCopyHeadingLink: ((NSRange) -> Void)? = nil,
         isEditable: Bool = true,
         isInteractionEnabled: Bool = true,
         noteURL: URL? = nil,
@@ -136,6 +138,7 @@ public struct MarkdownEditor: NSViewRepresentable {
         self.onOpenWikiLink = onOpenWikiLink
         self.onOpenWebLink = onOpenWebLink
         self.onOpenTag = onOpenTag
+        self.onCopyHeadingLink = onCopyHeadingLink
         self.noteURL = noteURL
         self.onPasteImage = onPasteImage
         self.onPasteImageFailure = onPasteImageFailure
@@ -163,6 +166,7 @@ public struct MarkdownEditor: NSViewRepresentable {
         textView.onWikiLinkClick = onOpenWikiLink
         textView.onOpenWebLink = onOpenWebLink
         textView.onTagClick = onOpenTag
+        textView.onCopyHeadingLink = onCopyHeadingLink
         textView.onMagnify = onMagnify
         configureInteraction(in: textView, coordinator: context.coordinator)
         load(into: textView, coordinator: context.coordinator)
@@ -176,6 +180,7 @@ public struct MarkdownEditor: NSViewRepresentable {
         textView.onWikiLinkClick = onOpenWikiLink
         textView.onOpenWebLink = onOpenWebLink
         textView.onTagClick = onOpenTag
+        textView.onCopyHeadingLink = onCopyHeadingLink
         textView.onMagnify = onMagnify
         configureImages(in: textView)
         configureTagCompletion(in: textView)

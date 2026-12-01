@@ -74,6 +74,10 @@ _Avoid_: Note ID in a registry, path id
 The durable id stored in the Vault's hidden `.notess-vault.json` file, which tells a Note Link's Vault apart from other Vaults wherever the folder lives.
 _Avoid_: Vault path, Vault name
 
+**Heading Identity**:
+The durable identity of a particular H1-H6 heading, retained when that heading moves or is renamed. Two same-title headings are distinct destinations. A heading destination is not a Section.
+_Avoid_: Heading title id, heading ordinal, Section Identity
+
 **Known Vault Location**:
 A folder where this Mac last saw a Vault, with the Vault Identity read there, kept in local preferences. Note Links use it to find their Vault; when the Vault is no longer there, the user locates its new folder and Notess checks its identity before remembering it.
 _Avoid_: Vault registry, recent Vaults
