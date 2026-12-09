@@ -137,4 +137,16 @@ struct MarkdownTableEditingTests {
             }
         }
     }
+
+    @Test("sorting moves whole source rows and the caret without rewriting the table")
+    func sortSourceRows() {
+        #expect(command(.sortAscending, "Before\r\n  | Name | Value |\r\n  | :--- | ---: |\r\n  | z | **last** |  \r\n | a‸ | first | extra |\r\n\r\nAfter")
+            == "Before\r\n  | Name | Value |\r\n  | :--- | ---: |\r\n | a‸ | first | extra |\r\n  | z | **last** |  \r\n\r\nAfter")
+    }
+
+    @Test("sorting from the delimiter keeps the caret there")
+    func sortFromDelimiter() {
+        #expect(command(.sortAscending, "| key |\n| --‸- |\n| z |\n| a |")
+            == "| key |\n| --‸- |\n| a |\n| z |")
+    }
 }

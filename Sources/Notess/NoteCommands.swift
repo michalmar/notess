@@ -94,23 +94,6 @@ struct NoteCommands: Commands {
                 .keyboardShortcut("0", modifiers: .command)
                 .disabled(!model.isTextZoomRoutable)
         }
-        CommandMenu("Tabulka") {
-            // Sent to the focused editor, which beeps when the caret is not in a table.
-            ForEach(Array(TableEditCommand.groups.enumerated()), id: \.offset) { group in
-                if group.offset > 0 { Divider() }
-                ForEach(group.element) { command in
-                    Button(command.title) {
-                        if !NSApp.sendAction(command.action, to: nil, from: nil) { NSSound.beep() }
-                    }
-                    .keyboardShortcut(command.key, modifiers: command.modifiers)
-                    .disabled(
-                        model.document == nil
-                            || model.document?.isReadOnly == true
-                            || model.sidebarMode != .journal
-                            || isPreviewPresented
-                    )
-                }
-            }
-        }
+        // The Tabulka menu is AppKit's (`TableMenu`) so the focused editor can validate it.
     }
 }
