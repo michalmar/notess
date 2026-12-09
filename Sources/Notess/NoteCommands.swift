@@ -102,7 +102,7 @@ struct NoteCommands: Commands {
                     Button(command.title) {
                         if !NSApp.sendAction(command.action, to: nil, from: nil) { NSSound.beep() }
                     }
-                    .keyboardShortcut(command.key, modifiers: command.modifiers)
+                    .keyboardShortcut(command.key.map { KeyboardShortcut($0, modifiers: command.modifiers) })
                     .disabled(
                         model.document == nil
                             || model.document?.isReadOnly == true

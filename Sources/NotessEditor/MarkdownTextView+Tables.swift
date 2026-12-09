@@ -8,7 +8,7 @@ public struct TableEditCommand: Identifiable, Sendable {
     public let command: MarkdownTable.Command
     public let title: String
     public let action: Selector
-    public let key: KeyEquivalent
+    public let key: KeyEquivalent?
     public let modifiers: EventModifiers
 
     public var id: Selector { action }
@@ -27,6 +27,10 @@ public struct TableEditCommand: Identifiable, Sendable {
             TableEditCommand(command: .deleteRow, title: "Smazat řádek", action: #selector(MarkdownTextView.deleteTableRow(_:)), key: .delete, modifiers: [.command, .shift]),
             TableEditCommand(command: .deleteColumn, title: "Smazat sloupec", action: #selector(MarkdownTextView.deleteTableColumn(_:)), key: .delete, modifiers: [.command, .option, .shift]),
         ],
+        [
+            TableEditCommand(command: .sortAscending, title: "Seřadit vzestupně", action: #selector(MarkdownTextView.sortTableAscending(_:)), key: nil, modifiers: []),
+            TableEditCommand(command: .sortDescending, title: "Seřadit sestupně", action: #selector(MarkdownTextView.sortTableDescending(_:)), key: nil, modifiers: []),
+        ],
     ]
 
     /// The undo menu's name for the change `command` makes.
@@ -36,6 +40,7 @@ public struct TableEditCommand: Identifiable, Sendable {
         case .insertColumnLeft, .insertColumnRight: "Přidat sloupec"
         case .deleteRow: "Smazat řádek"
         case .deleteColumn: "Smazat sloupec"
+        case .sortAscending, .sortDescending: "Seřadit tabulku"
         }
     }
 }
@@ -43,12 +48,14 @@ public struct TableEditCommand: Identifiable, Sendable {
 // MARK: Editing tables
 
 extension MarkdownTextView {
-    @objc public func insertTableRowBelow(_ sender: Any?) { perform(.insertRowBelow) }
-    @objc public func insertTableRowAbove(_ sender: Any?) { perform(.insertRowAbove) }
-    @objc public func insertTableColumnLeft(_ sender: Any?) { perform(.insertColumnLeft) }
-    @objc public func insertTableColumnRight(_ sender: Any?) { perform(.insertColumnRight) }
-    @objc public func deleteTableRow(_ sender: Any?) { perform(.deleteRow) }
-    @objc public func deleteTableColumn(_ sender: Any?) { perform(.deleteColumn) }
+    @objc public func insertTableRowBelow(_ sender: Any?) { perform(.insertRowBelow, sender: sender) }
+    @objc public func insertTableRowAbove(_ sender: Any?) { perform(.insertRowAbove, sender: sender) }
+    @objc public func insertTableColumnLeft(_ sender: Any?) { perform(.insertColumnLeft, sender: sender) }
+    @objc public func insertTableColumnRight(_ sender: Any?) { perform(.insertColumnRight, sender: sender) }
+    @objc public func deleteTableRow(_ sender: Any?) { perform(.deleteRow, sender: sender) }
+    @objc public func deleteTableColumn(_ sender: Any?) { perform(.deleteColumn, sender: sender) }
+    @objc public func sortTableAscending(_ sender: Any?) { perform(.sortAscending, sender: sender) }
+    @objc public func sortTableDescending(_ sender: Any?) { perform(.sortDescending, sender: sender) }
 
     /// Enter in a table adds a row below, keeping any selected text such as a
     /// cell selected by Tab; at the end of a list item it continues or ends
@@ -100,13 +107,14 @@ extension MarkdownTextView {
         if index < selection.location || index > selection.upperBound {
             setSelectedRange(NSRange(location: index, length: 0))
         }
-        guard tableAtSelection() != nil else { return menu }
+        guard table(at: index) != nil else { return menu }
         var items: [NSMenuItem] = []
         for group in TableEditCommand.groups {
             if !items.isEmpty { items.append(.separator()) }
             for command in group {
                 let item = NSMenuItem(title: command.title, action: command.action, keyEquivalent: "")
                 item.target = self
+                item.representedObject = index
                 items.append(item)
             }
         }
@@ -116,14 +124,14 @@ extension MarkdownTextView {
     }
 
     /// Whether a table command can run here, or `nil` for any other action.
-    func validateTableCommand(_ action: Selector?) -> Bool? {
+    func validateTableCommand(_ action: Selector?, sender: Any?) -> Bool? {
         guard let command = TableEditCommand.groups.joined().first(where: { $0.action == action })?.command else { return nil }
-        guard let (table, index, text) = tableAtSelection() else { return false }
+        guard let (table, index, text) = table(at: tableCommandLocation(for: sender)) else { return false }
         return table.applies(command, at: index, in: text)
     }
 
-    private func perform(_ command: MarkdownTable.Command) {
-        guard let (table, index, text) = tableAtSelection(),
+    private func perform(_ command: MarkdownTable.Command, sender: Any?) {
+        guard let (table, index, text) = table(at: tableCommandLocation(for: sender)),
               let edit = table.edit(command, at: index, in: text) else {
             NSSound.beep()
             return
@@ -133,9 +141,16 @@ extension MarkdownTextView {
 
     /// The table the selection starts in, when the text can be edited.
     private func tableAtSelection() -> (MarkdownTable, Int, NSString)? {
+        table(at: selectedRange().location)
+    }
+
+    private func tableCommandLocation(for sender: Any?) -> Int {
+        (sender as? NSMenuItem)?.representedObject as? Int ?? selectedRange().location
+    }
+
+    private func table(at index: Int) -> (MarkdownTable, Int, NSString)? {
         guard isEditable, !hasMarkedText(), let textStorage else { return nil }
         let text = textStorage.mutableString
-        let index = selectedRange().location
         guard let table = highlighter.lexer.table(containing: index, in: text) else { return nil }
         return (table, index, text)
     }

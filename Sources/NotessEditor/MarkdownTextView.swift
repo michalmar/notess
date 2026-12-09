@@ -683,7 +683,7 @@ public final class MarkdownTextView: NSTextView {
             return isSelectable
         }
         return validateSourceLineCommand(item.action) ?? validatePaste(item.action) ?? validateCopyAsHTML(item.action)
-            ?? validateTableCommand(item.action)
+            ?? validateTableCommand(item.action, sender: item)
             ?? super.validateUserInterfaceItem(item)
     }
 
@@ -696,7 +696,7 @@ public final class MarkdownTextView: NSTextView {
             return isSelectable && headingFolding.canToggle(at: location)
         }
         return validateSourceLineCommand(menuItem.action) ?? validatePaste(menuItem.action) ?? validateCopyAsHTML(menuItem.action)
-            ?? validateTableCommand(menuItem.action)
+            ?? validateTableCommand(menuItem.action, sender: menuItem)
             ?? super.validateMenuItem(menuItem)
     }
 
