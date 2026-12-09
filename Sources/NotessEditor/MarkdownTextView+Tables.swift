@@ -1,6 +1,5 @@
 import AppKit
 import NotessCore
-import SwiftUI
 
 /// A table command as the app menu and the editor's context menu show it.
 /// The action goes to the first responder, the editor's `MarkdownTextView`.
@@ -8,28 +7,28 @@ public struct TableEditCommand: Identifiable, Sendable {
     public let command: MarkdownTable.Command
     public let title: String
     public let action: Selector
-    public let key: KeyEquivalent?
-    public let modifiers: EventModifiers
+    public let keyEquivalent: String
+    public let modifiers: NSEvent.ModifierFlags
 
     public var id: Selector { action }
 
     /// The commands in menu order, in groups separated by a divider.
     @MainActor public static let groups: [[TableEditCommand]] = [
         [
-            TableEditCommand(command: .insertRowBelow, title: "Přidat řádek pod", action: #selector(MarkdownTextView.insertTableRowBelow(_:)), key: .return, modifiers: .command),
-            TableEditCommand(command: .insertRowAbove, title: "Přidat řádek nad", action: #selector(MarkdownTextView.insertTableRowAbove(_:)), key: .return, modifiers: [.command, .shift]),
+            TableEditCommand(command: .insertRowBelow, title: "Přidat řádek pod", action: #selector(MarkdownTextView.insertTableRowBelow(_:)), keyEquivalent: "\r", modifiers: .command),
+            TableEditCommand(command: .insertRowAbove, title: "Přidat řádek nad", action: #selector(MarkdownTextView.insertTableRowAbove(_:)), keyEquivalent: "\r", modifiers: [.command, .shift]),
         ],
         [
-            TableEditCommand(command: .insertColumnLeft, title: "Přidat sloupec vlevo", action: #selector(MarkdownTextView.insertTableColumnLeft(_:)), key: .leftArrow, modifiers: [.command, .option]),
-            TableEditCommand(command: .insertColumnRight, title: "Přidat sloupec vpravo", action: #selector(MarkdownTextView.insertTableColumnRight(_:)), key: .rightArrow, modifiers: [.command, .option]),
+            TableEditCommand(command: .insertColumnLeft, title: "Přidat sloupec vlevo", action: #selector(MarkdownTextView.insertTableColumnLeft(_:)), keyEquivalent: "\u{F702}", modifiers: [.command, .option]),
+            TableEditCommand(command: .insertColumnRight, title: "Přidat sloupec vpravo", action: #selector(MarkdownTextView.insertTableColumnRight(_:)), keyEquivalent: "\u{F703}", modifiers: [.command, .option]),
         ],
         [
-            TableEditCommand(command: .deleteRow, title: "Smazat řádek", action: #selector(MarkdownTextView.deleteTableRow(_:)), key: .delete, modifiers: [.command, .shift]),
-            TableEditCommand(command: .deleteColumn, title: "Smazat sloupec", action: #selector(MarkdownTextView.deleteTableColumn(_:)), key: .delete, modifiers: [.command, .option, .shift]),
+            TableEditCommand(command: .deleteRow, title: "Smazat řádek", action: #selector(MarkdownTextView.deleteTableRow(_:)), keyEquivalent: "\u{8}", modifiers: [.command, .shift]),
+            TableEditCommand(command: .deleteColumn, title: "Smazat sloupec", action: #selector(MarkdownTextView.deleteTableColumn(_:)), keyEquivalent: "\u{8}", modifiers: [.command, .option, .shift]),
         ],
         [
-            TableEditCommand(command: .sortAscending, title: "Seřadit vzestupně", action: #selector(MarkdownTextView.sortTableAscending(_:)), key: nil, modifiers: []),
-            TableEditCommand(command: .sortDescending, title: "Seřadit sestupně", action: #selector(MarkdownTextView.sortTableDescending(_:)), key: nil, modifiers: []),
+            TableEditCommand(command: .sortAscending, title: "Seřadit vzestupně", action: #selector(MarkdownTextView.sortTableAscending(_:)), keyEquivalent: "", modifiers: []),
+            TableEditCommand(command: .sortDescending, title: "Seřadit sestupně", action: #selector(MarkdownTextView.sortTableDescending(_:)), keyEquivalent: "", modifiers: []),
         ],
     ]
 
@@ -42,6 +41,13 @@ public struct TableEditCommand: Identifiable, Sendable {
         case .deleteColumn: "Smazat sloupec"
         case .sortAscending, .sortDescending: "Seřadit tabulku"
         }
+    }
+
+    /// An app menu item sent to the first responder, showing the shortcut.
+    @MainActor public func makeMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+        item.keyEquivalentModifierMask = modifiers
+        return item
     }
 }
 
@@ -145,6 +151,19 @@ extension MarkdownTextView {
             return
         }
         applyTableEdit(edit, actionName: TableEditCommand.actionName(for: command))
+    }
+
+    /// A table shortcut reaches the editor when its menu item is disabled:
+    /// it runs the command or beeps, never falling back to a text edit.
+    func performTableShortcut(_ event: NSEvent) -> Bool {
+        guard isEditable, !hasMarkedText() else { return false }
+        let modifiers = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let key = event.charactersIgnoringModifiers == "\u{7F}" ? "\u{8}" : event.charactersIgnoringModifiers
+        guard let command = TableEditCommand.groups.joined().first(where: {
+            !$0.keyEquivalent.isEmpty && $0.keyEquivalent == key && $0.modifiers == modifiers
+        }) else { return false }
+        perform(command.command, sender: nil)
+        return true
     }
 
     /// The table the selection starts in, when the text can be edited.

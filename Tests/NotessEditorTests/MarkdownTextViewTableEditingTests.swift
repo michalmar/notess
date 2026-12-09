@@ -161,6 +161,26 @@ struct MarkdownTextViewTableEditingTests {
         #expect(textView.string == "| a |\n| - |")
     }
 
+    @Test("a table shortcut whose menu item is disabled reaches the editor without changing the text")
+    func disabledShortcutsLeaveText() throws {
+        let cases: [(String, UInt16, String, NSEvent.ModifierFlags)] = [
+            ("text‸\n\n| a |\n| - |", 36, "\r", .command),
+            ("| a‸ |\n| - |\n| b |", 36, "\r", [.command, .shift]),
+            ("| a |\n| - |\n| b‸ |", 51, "\u{7F}", [.command, .option, .shift]),
+            ("| a‸ |\n| - |\n| b |", 51, "\u{7F}", [.command, .shift]),
+        ]
+        for (text, keyCode, characters, modifiers) in cases {
+            load(text)
+            let key = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode
+            ))
+            event { textView.keyDown(with: key) }
+            #expect(textView.string == text.replacingOccurrences(of: "‸", with: ""), "\(text)")
+        }
+    }
+
     /// The context menu for a right click on the first occurrence of `substring`.
     private func menu(at substring: String) throws -> NSMenu {
         let range = (textView.string as NSString).range(of: substring)
