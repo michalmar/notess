@@ -135,7 +135,6 @@ struct MarkdownTableEditingTests {
                     #expect(applies == (table.edit(command, at: index, in: string) != nil), "\(command) at \(index) in \(text)")
                 }
             }
-
         }
     }
 

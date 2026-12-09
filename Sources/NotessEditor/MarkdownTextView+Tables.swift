@@ -54,8 +54,11 @@ extension MarkdownTextView {
     @objc public func insertTableColumnRight(_ sender: Any?) { perform(.insertColumnRight, sender: sender) }
     @objc public func deleteTableRow(_ sender: Any?) { perform(.deleteRow, sender: sender) }
     @objc public func deleteTableColumn(_ sender: Any?) { perform(.deleteColumn, sender: sender) }
+<<<<<<< HEAD
     @objc public func sortTableAscending(_ sender: Any?) { perform(.sortAscending, sender: sender) }
     @objc public func sortTableDescending(_ sender: Any?) { perform(.sortDescending, sender: sender) }
+=======
+>>>>>>> 5e5307d053b1e5d4c9f51ca88805bd0e18fe6cbc
 
     /// Enter in a table adds a row below, keeping any selected text such as a
     /// cell selected by Tab; at the end of a list item it continues or ends
@@ -96,6 +99,8 @@ extension MarkdownTextView {
     }
 
     /// The context menu starts with the table commands when clicked in a table.
+    /// They act at the clicked cell, also when it lies in a selection kept for
+    /// Copy: each item carries the clicked index (see `tableCommandLocation`).
     public override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
         addCopyAsHTMLItem(to: menu)
@@ -123,11 +128,17 @@ extension MarkdownTextView {
         return menu
     }
 
-    /// Whether a table command can run here, or `nil` for any other action.
+    /// Whether a table command sent by `sender` can run, or `nil` for any other action.
     func validateTableCommand(_ action: Selector?, sender: Any?) -> Bool? {
         guard let command = TableEditCommand.groups.joined().first(where: { $0.action == action })?.command else { return nil }
         guard let (table, index, text) = table(at: tableCommandLocation(for: sender)) else { return false }
         return table.applies(command, at: index, in: text)
+    }
+
+    /// Where a table command sent by `sender` acts: the clicked cell for a
+    /// context menu item, else the start of the selection (app menu, shortcuts).
+    func tableCommandLocation(for sender: Any?) -> Int {
+        (sender as? NSMenuItem)?.representedObject as? Int ?? selectedRange().location
     }
 
     private func perform(_ command: MarkdownTable.Command, sender: Any?) {
@@ -144,11 +155,8 @@ extension MarkdownTextView {
         table(at: selectedRange().location)
     }
 
-    private func tableCommandLocation(for sender: Any?) -> Int {
-        (sender as? NSMenuItem)?.representedObject as? Int ?? selectedRange().location
-    }
-
-    private func table(at index: Int) -> (MarkdownTable, Int, NSString)? {
+    /// The table containing `index`, when the text can be edited.
+    func table(at index: Int) -> (MarkdownTable, Int, NSString)? {
         guard isEditable, !hasMarkedText(), let textStorage else { return nil }
         let text = textStorage.mutableString
         guard let table = highlighter.lexer.table(containing: index, in: text) else { return nil }
