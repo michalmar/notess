@@ -8,7 +8,7 @@ public struct TableEditCommand: Identifiable, Sendable {
     public let command: MarkdownTable.Command
     public let title: String
     public let action: Selector
-    public let key: KeyEquivalent
+    public let key: KeyEquivalent?
     public let modifiers: EventModifiers
 
     public var id: Selector { action }
@@ -27,6 +27,10 @@ public struct TableEditCommand: Identifiable, Sendable {
             TableEditCommand(command: .deleteRow, title: "Smazat řádek", action: #selector(MarkdownTextView.deleteTableRow(_:)), key: .delete, modifiers: [.command, .shift]),
             TableEditCommand(command: .deleteColumn, title: "Smazat sloupec", action: #selector(MarkdownTextView.deleteTableColumn(_:)), key: .delete, modifiers: [.command, .option, .shift]),
         ],
+        [
+            TableEditCommand(command: .sortAscending, title: "Seřadit vzestupně", action: #selector(MarkdownTextView.sortTableAscending(_:)), key: nil, modifiers: []),
+            TableEditCommand(command: .sortDescending, title: "Seřadit sestupně", action: #selector(MarkdownTextView.sortTableDescending(_:)), key: nil, modifiers: []),
+        ],
     ]
 
     /// The undo menu's name for the change `command` makes.
@@ -36,6 +40,7 @@ public struct TableEditCommand: Identifiable, Sendable {
         case .insertColumnLeft, .insertColumnRight: "Přidat sloupec"
         case .deleteRow: "Smazat řádek"
         case .deleteColumn: "Smazat sloupec"
+        case .sortAscending, .sortDescending: "Seřadit tabulku"
         }
     }
 }
@@ -49,6 +54,8 @@ extension MarkdownTextView {
     @objc public func insertTableColumnRight(_ sender: Any?) { perform(.insertColumnRight, sender: sender) }
     @objc public func deleteTableRow(_ sender: Any?) { perform(.deleteRow, sender: sender) }
     @objc public func deleteTableColumn(_ sender: Any?) { perform(.deleteColumn, sender: sender) }
+    @objc public func sortTableAscending(_ sender: Any?) { perform(.sortAscending, sender: sender) }
+    @objc public func sortTableDescending(_ sender: Any?) { perform(.sortDescending, sender: sender) }
 
     /// Enter in a table adds a row below, keeping any selected text such as a
     /// cell selected by Tab; at the end of a list item it continues or ends

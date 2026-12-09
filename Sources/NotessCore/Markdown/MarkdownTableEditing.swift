@@ -15,6 +15,8 @@ extension MarkdownTable {
         case insertColumnRight
         case deleteRow
         case deleteColumn
+        case sortAscending
+        case sortDescending
     }
 
     /// A text change and the selection after it, both in UTF-16 offsets. A
@@ -60,6 +62,8 @@ extension MarkdownTable {
             guard kind == .body else { return nil }
         case .deleteColumn:
             guard columnCount > 1 else { return nil }
+        case .sortAscending, .sortDescending:
+            guard rows.count >= 4 else { return nil }
         case .insertRowBelow, .insertColumnLeft, .insertColumnRight:
             break
         }
@@ -91,7 +95,51 @@ extension MarkdownTable {
             return deletingRow(position.row, column: position.column, in: text)
         case .deleteColumn:
             return deletingColumn(column, row: position.row, in: text)
+        case .sortAscending, .sortDescending:
+            return sortingRows(column: column, at: index, descending: command == .sortDescending, in: text)
         }
+    }
+
+    private func sortingRows(column: Int, at index: Int, descending: Bool, in text: NSString) -> Edit {
+        let body = Array(rows.indices.dropFirst(2))
+        let keys = body.map { row in
+            column < rows[row].cells.count ? text.substring(with: content(of: rows[row].cells[column], in: text)) : ""
+        }
+        let locale = Locale(identifier: "cs_CZ")
+        let order = body.sorted { lhs, rhs in
+            let left = keys[lhs - 2]
+            let right = keys[rhs - 2]
+            if left.isEmpty != right.isEmpty { return !left.isEmpty }
+            let comparison = left.compare(right, options: [.caseInsensitive], locale: locale)
+            if comparison == .orderedSame { return lhs < rhs }
+            return comparison == (descending ? .orderedDescending : .orderedAscending)
+        }
+        guard order != body else {
+            return Edit(range: NSRange(location: index, length: 0), replacement: "", selection: NSRange(location: index, length: 0))
+        }
+
+        let start = lineStart(of: rows[2], in: text)
+        let end = lineContent(of: rows[rows.count - 1], in: text).upperBound
+        var replacement = ""
+        var caret = index
+        for (destination, source) in zip(body, order) {
+            let line = lineContent(of: rows[source], in: text)
+            if NSLocationInRange(index, line) || index == line.upperBound {
+                caret = start + (replacement as NSString).length + index - line.location
+            }
+            replacement += text.substring(with: line)
+            if destination < rows.count - 1 {
+                // Separators stay in their slots, including the absent final newline.
+                let breakStart = lineContent(of: rows[destination], in: text).upperBound
+                let breakEnd = lineStart(of: rows[destination + 1], in: text)
+                replacement += text.substring(with: NSRange(location: breakStart, length: breakEnd - breakStart))
+            }
+        }
+        return Edit(
+            range: NSRange(location: start, length: end - start),
+            replacement: replacement,
+            selection: NSRange(location: caret, length: 0)
+        )
     }
 
     /// How many edits `edit` has built on this thread, so tests can show that validation builds none.

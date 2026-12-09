@@ -134,7 +134,7 @@ struct MarkdownTextViewTableEditingTests {
 
     @Test("validating table commands builds no edit and changes nothing")
     func validationBuildsNoEdit() {
-        load("| a | b |\n| - | - |\n| c‸ | d |")
+        load("| a | b |\n| - | - |\n| c‸ | d |\n| e | f |")
         let text = textView.string
         let selection = textView.selectedRange()
         let before = MarkdownTable.editsBuiltCount
@@ -260,6 +260,128 @@ struct MarkdownTextViewTableEditingTests {
         #expect((d...d + 1).contains(textView.selectedRange().location))
 
         #expect(try !menu(at: "text").items.contains { $0.title == "Přidat řádek pod" })
+    }
+
+    @Test("context-menu sorting targets the clicked column, follows its row and undoes once",
+          arguments: [false, true], [false, true])
+    func sortFromContextMenu(descending: Bool, selectsWholeTable: Bool) throws {
+        let header = "Before\n\n| ID | Key |\n| - | - |\n"
+        let body = descending ? "| b | a |\n| a | z |" : "| a | z |\n| b | a |"
+        let source = header + body + "\n\nAfter"
+        textView.string = source
+        textView.setSelectedRange(selectsWholeTable
+            ? NSRange(location: 0, length: (source as NSString).length)
+            : (source as NSString).range(of: "| ID |"))
+        let menu = try menu(at: "z")
+        let title = descending ? "Seřadit sestupně" : "Seřadit vzestupně"
+        let item = try #require(menu.items.first { $0.title == title })
+        #expect(item.keyEquivalent.isEmpty)
+        #expect(textView.validateMenuItem(item))
+        event { menu.performActionForItem(at: menu.index(of: item)) }
+        #expect(textView.string == header + (descending ? "| a | z |\n| b | a |" : "| b | a |\n| a | z |") + "\n\nAfter")
+        let z = (textView.string as NSString).range(of: "z").location
+        #expect((z...z + 1).contains(textView.selectedRange().location))
+        #expect(textView.selectedRange().length == 0)
+        #expect(undoManager.undoActionName == "Seřadit tabulku")
+        undoManager.undo()
+        #expect(textView.string == source)
+        #expect(!undoManager.canUndo)
+    }
+
+    @Test("context-menu sorting uses fixed Czech collation, case-insensitive stable ties and text numbers",
+          arguments: [false, true])
+    func czechSortFromMenu(descending: Bool) throws {
+        let header = "| Key |\n| --- |\n"
+        let source = ["2", "10", "á", "A", "a", "Čaj", "caj", "chata", "hrad", "ibis"]
+        let expected = descending
+            ? ["ibis", "chata", "hrad", "Čaj", "caj", "á", "A", "a", "2", "10"]
+            : ["10", "2", "A", "a", "á", "caj", "Čaj", "hrad", "chata", "ibis"]
+        textView.string = header + source.map { "| \($0) |" }.joined(separator: "\n")
+        let original = textView.string
+        let menu = try menu(at: "Key")
+        let clicked = try #require(menu.items.first { $0.title == (descending ? "Seřadit sestupně" : "Seřadit vzestupně") })
+        event { menu.performActionForItem(at: menu.index(of: clicked)) }
+        #expect(textView.string == header + expected.map { "| \($0) |" }.joined(separator: "\n"))
+        #expect((2...5).contains(textView.selectedRange().location))
+        #expect(textView.selectedRange().length == 0)
+        undoManager.undo()
+        #expect(textView.string == original)
+    }
+
+    @Test("context-menu sort preserves raw CRLF rows, literal Markdown, stable blanks and ragged cells",
+          arguments: [false, true])
+    func literalSortFromMenu(descending: Bool) throws {
+        let header = "Before\r\n\r\n | id | Key |\r\n | :--- | ---: |\r\n"
+        let source = [
+            " | blank | |",
+            "| first | a | ",
+            " | missing |",
+            "| bold | **Zebra** |",
+            "| second | A\t |",
+            "| spaces | \t |",
+            " | link | [Zebra](z) | extra |",
+            "| last | Z |",
+        ]
+        let expected = descending
+            ? [source[7], source[1], source[4], source[3], source[6], source[0], source[2], source[5]]
+            : [source[6], source[3], source[1], source[4], source[7], source[0], source[2], source[5]]
+        let original = header + source.joined(separator: "\r\n")
+        textView.string = original
+        let menu = try menu(at: "Key")
+        let item = try #require(menu.items.first { $0.title == (descending ? "Seřadit sestupně" : "Seřadit vzestupně") })
+        event { menu.performActionForItem(at: menu.index(of: item)) }
+        #expect(Array(textView.string.utf8) == Array((header + expected.joined(separator: "\r\n")).utf8))
+        undoManager.undo()
+        #expect(Array(textView.string.utf8) == Array(original.utf8))
+    }
+
+    @Test("sorting is disabled with fewer than two data rows and in read-only text")
+    func disabledSorting() throws {
+        for body in ["", "\n| a |"] {
+            textView.string = "| Key |\n| --- |" + body
+            let original = textView.string
+            let menu = try menu(at: "Key")
+            for title in ["Seřadit vzestupně", "Seřadit sestupně"] {
+                let item = try #require(menu.items.first { $0.title == title })
+                #expect(!textView.validateMenuItem(item))
+                menu.performActionForItem(at: menu.index(of: item))
+                #expect(textView.string == original)
+                #expect(!undoManager.canUndo)
+            }
+        }
+        textView.string = "| Key |\n| --- |\n| z |\n| a |"
+        let original = textView.string
+        let menu = try menu(at: "Key")
+        textView.isEditable = false
+        for title in ["Seřadit vzestupně", "Seřadit sestupně"] {
+            let item = try #require(menu.items.first { $0.title == title })
+            #expect(!textView.validateMenuItem(item))
+            menu.performActionForItem(at: menu.index(of: item))
+            #expect(textView.string == original)
+            #expect(!undoManager.canUndo)
+        }
+        #expect(try !self.menu(at: "Key").items.contains { $0.title == "Seřadit vzestupně" })
+    }
+
+    @Test("already sorted commands clear selection but do not add an undo step",
+          arguments: [false, true])
+    func sortNoOp(descending: Bool) throws {
+        let source = "| Key |\n| --- |\n" + (descending ? "| z |\n| a |" : "| a |\n| z |") + "\n\nAfter"
+        textView.string = source
+        textView.setSelectedRange(NSRange(location: (source as NSString).length, length: 0))
+        event { textView.insertText("!", replacementRange: textView.selectedRange()) }
+        let undoName = undoManager.undoActionName
+        textView.setSelectedRange(NSRange(location: 0, length: (source as NSString).length))
+        let menu = try menu(at: "Key")
+        let item = try #require(menu.items.first { $0.title == (descending ? "Seřadit sestupně" : "Seřadit vzestupně") })
+        // An explicit empty undo group would itself add a synthetic undo step.
+        menu.performActionForItem(at: menu.index(of: item))
+        #expect(textView.string == source + "!")
+        #expect(textView.selectedRange().length == 0)
+        #expect(undoManager.undoActionName == undoName)
+        undoManager.undo()
+        #expect(textView.string == source)
+        #expect(!undoManager.canUndo)
     }
 
     private func action(for command: MarkdownTable.Command) -> Selector {
