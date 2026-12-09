@@ -54,11 +54,8 @@ extension MarkdownTextView {
     @objc public func insertTableColumnRight(_ sender: Any?) { perform(.insertColumnRight, sender: sender) }
     @objc public func deleteTableRow(_ sender: Any?) { perform(.deleteRow, sender: sender) }
     @objc public func deleteTableColumn(_ sender: Any?) { perform(.deleteColumn, sender: sender) }
-<<<<<<< HEAD
     @objc public func sortTableAscending(_ sender: Any?) { perform(.sortAscending, sender: sender) }
     @objc public func sortTableDescending(_ sender: Any?) { perform(.sortDescending, sender: sender) }
-=======
->>>>>>> 5e5307d053b1e5d4c9f51ca88805bd0e18fe6cbc
 
     /// Enter in a table adds a row below, keeping any selected text such as a
     /// cell selected by Tab; at the end of a list item it continues or ends
