@@ -50,6 +50,9 @@ struct RootView: View {
                                         if !SystemWebLinkOpener.open(url) {
                                             model.errorMessage = "Odkaz se nepodařilo otevřít v prohlížeči."
                                         }
+                                    },
+                                    openLocalPath: { link in
+                                        Task { await model.openLocalPath(link.path) }
                                     }
                                 )
                             case .tasks:
