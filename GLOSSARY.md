@@ -66,6 +66,10 @@ _Avoid_: Internal link, backlink (a backlink is a wiki-link seen from its target
 A reference usable outside Notess that opens a particular note, optionally at a heading of any level, in its Vault on the same Mac. It refers to the same destination after note moves or renames and heading renames; it neither publishes the note nor grants access to it. It names its destination only by the identities of the Vault and the note, never by title or path.
 _Avoid_: Section Link, shared link, Wiki-link
 
+**Local Path Link**:
+A reference in a note to a file or folder on this Mac by its absolute path or a path beginning with `~/`, inside or outside the Vault. It names whatever occupies that path, not a particular item that can be followed after a move or rename.
+_Avoid_: Note Link, Wiki-link, attachment
+
 **Note Identity**:
 The durable id a Note Link destination carries in its own Markdown (the `notess-id` front matter key, ADR 0006). It is added only when a link is first copied and survives moves and renames as long as the metadata is preserved.
 _Avoid_: Note ID in a registry, path id

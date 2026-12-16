@@ -50,6 +50,9 @@ struct RootView: View {
                                         if !SystemWebLinkOpener.open(url) {
                                             model.errorMessage = "Odkaz se nepodařilo otevřít v prohlížeči."
                                         }
+                                    },
+                                    openLocalPath: { link in
+                                        Task { await model.openLocalPath(link.path) }
                                     }
                                 )
                             case .tasks:
@@ -317,6 +320,7 @@ struct RootView: View {
                     reveal: model.reveal,
                     backlinks: model.backlinks,
                     onOpenWikiLink: { model.openWikiLink($0) },
+                    onOpenLocalPath: { link in Task { await model.openLocalPath(link.path) } },
                     onOpenTag: { model.openTagTimeline($0) },
                     onCopyHeadingLink: { model.copyHeadingLink(documentID: document.id, headingRange: $0) },
                     onOpenBacklink: { model.openBacklink($0) },

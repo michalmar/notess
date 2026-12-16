@@ -13,7 +13,7 @@ extension MarkdownTextViewFactory {
         textView.attachHighlighter()
         textView.markdownStyle = style
         textView.isEditable = false
-        textView.opensWebLinksOnPlainClick = true
+        textView.opensLinksOnPlainClick = true
         textView.isSelectable = true
         textView.allowsUndo = false
         textView.usesFindBar = false
@@ -52,6 +52,7 @@ public struct ReadOnlyMarkdownView: NSViewRepresentable {
     private let onOpenTag: ((String) -> Void)?
     private let onOpenWikiLink: ((WikiLink) -> Void)?
     private let onOpenWebLink: ((URL) -> Void)?
+    private let onOpenLocalPath: ((LocalPathLink) -> Void)?
     @State private var imageLayoutTick = 0
 
     /// - Parameters:
@@ -67,6 +68,8 @@ public struct ReadOnlyMarkdownView: NSViewRepresentable {
     ///   - onOpenWikiLink: Called with a clicked Wiki-link.
     ///   - onOpenWebLink: Called with a clicked HTTP(S) link. Both link types
     ///     accept ordinary clicks and Command-clicks when their callback is supplied.
+    ///   - onOpenLocalPath: Called with a clicked Local Path Link, on an
+    ///     ordinary click or a Command-click.
     ///   - fontName: The body font's PostScript name, or `"System"`.
     ///   - colors: Formatting and surface colours; the defaults follow light/dark mode. Changing only the surface colours (background, selection, caret) redraws without restyling.
     public init(
@@ -81,11 +84,13 @@ public struct ReadOnlyMarkdownView: NSViewRepresentable {
         onCopyAsHTMLFailure: ((Error) -> Void)? = nil,
         onOpenTag: ((String) -> Void)? = nil,
         onOpenWikiLink: ((WikiLink) -> Void)? = nil,
-        onOpenWebLink: ((URL) -> Void)? = nil
+        onOpenWebLink: ((URL) -> Void)? = nil,
+        onOpenLocalPath: ((LocalPathLink) -> Void)? = nil
     ) {
         self.onOpenTag = onOpenTag
         self.onOpenWikiLink = onOpenWikiLink
         self.onOpenWebLink = onOpenWebLink
+        self.onOpenLocalPath = onOpenLocalPath
         self.noteURL = noteURL
         self.enclosingHeadings = enclosingHeadings
         self.onOpenImagePreview = onOpenImagePreview
@@ -101,6 +106,7 @@ public struct ReadOnlyMarkdownView: NSViewRepresentable {
         textView.onTagClick = onOpenTag
         textView.onWikiLinkClick = onOpenWikiLink
         textView.onOpenWebLink = onOpenWebLink
+        textView.onOpenLocalPath = onOpenLocalPath
         textView.string = markdown
         return textView
     }
@@ -127,6 +133,7 @@ public struct ReadOnlyMarkdownView: NSViewRepresentable {
         textView.onTagClick = onOpenTag
         textView.onWikiLinkClick = onOpenWikiLink
         textView.onOpenWebLink = onOpenWebLink
+        textView.onOpenLocalPath = onOpenLocalPath
         if textView.markdownStyle != style {
             textView.markdownStyle = style
         }

@@ -246,6 +246,7 @@ struct TagTimelineView: View {
     let openTag: (String) -> Void
     let openWikiLink: (WikiLink, TagTimelineSection) -> Void
     let openWebLink: (URL) -> Void
+    let openLocalPath: (LocalPathLink) -> Void
 
     var body: some View {
         content
@@ -306,7 +307,8 @@ struct TagTimelineView: View {
                                 open: open,
                                 openTag: openTag,
                                 openWikiLink: openWikiLink,
-                                openWebLink: openWebLink
+                                openWebLink: openWebLink,
+                                openLocalPath: openLocalPath
                             )
                         }
                     }
@@ -381,6 +383,7 @@ private struct SectionCard: View {
     let openTag: (String) -> Void
     let openWikiLink: (WikiLink, TagTimelineSection) -> Void
     let openWebLink: (URL) -> Void
+    let openLocalPath: (LocalPathLink) -> Void
     @State private var imageFailures: [String] = []
     @Environment(\.themePalette) private var palette
 
@@ -403,7 +406,8 @@ private struct SectionCard: View {
                 },
                 onOpenTag: openTag,
                 onOpenWikiLink: { openWikiLink($0, section) },
-                onOpenWebLink: openWebLink
+                onOpenWebLink: openWebLink,
+                onOpenLocalPath: openLocalPath
             )
             ForEach(imageFailures, id: \.self) { message in
                 Label(message, systemImage: "exclamationmark.triangle")
