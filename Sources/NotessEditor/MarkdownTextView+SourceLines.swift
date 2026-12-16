@@ -39,6 +39,7 @@ extension MarkdownTextView {
             }
             return
         }
+        if performTableShortcut(event) { return }
         super.keyDown(with: event)
     }
 
