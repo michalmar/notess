@@ -38,6 +38,8 @@ public struct MarkdownToken: Hashable, Sendable {
         case image(source: String)
         /// A whole `[[target#Section]]` wiki-link, brackets included.
         case wikiLink
+        /// A Local Path Link's literal path, without surrounding quotes.
+        case localPathLink
         /// A whole `#tag`, hash included.
         case tag
         /// Markup characters that stay visible but are shown muted

@@ -544,6 +544,11 @@ struct MarkdownLineLexer {
                 i = lexAutolink(at: i, end: end) ?? i + 1
             case _ where allowsLinks && (unit == Char.lowerH || unit == Char.lowerW):
                 i = lexBareURL(at: i, start: start, end: end) ?? i + 1
+            case _ where allowsLinks && (unit == Char.slash || unit == Char.tilde)
+                && (i == start || Char.isWhitespace(c[i - 1])) && startsLocalPath(at: i, end: end):
+                i = lexUnquotedLocalPath(at: i, end: end)
+            case _ where allowsLinks && Char.closingQuote(for: unit) != nil:
+                i = lexQuotedLocalPath(at: i, end: end) ?? i + 1
             case Char.hash:
                 i = lexTag(at: i, start: start, end: end) ?? i + 1
             case Char.star, Char.underscore, Char.tilde:
@@ -682,6 +687,39 @@ struct MarkdownLineLexer {
         return j
     }
 
+    /// Whether a Local Path Link starts at `i`: `/` or `~/` followed by a
+    /// non-blank character, so `/` and `~/` alone are not paths.
+    private func startsLocalPath(at i: Int, end: Int) -> Bool {
+        guard i < end else { return false }
+        var j = i
+        if c[j] == Char.tilde {
+            j += 1
+            guard j < end, c[j] == Char.slash else { return false }
+        } else if c[j] != Char.slash {
+            return false
+        }
+        j += 1
+        return j < end && !Char.isWhitespace(c[j])
+    }
+
+    /// An unquoted Local Path Link runs to the end of the logical line (or
+    /// table cell), without trailing blanks; everything in it is literal.
+    private mutating func lexUnquotedLocalPath(at i: Int, end: Int) -> Int {
+        var j = end
+        while j > i && Char.isWhitespace(c[j - 1]) { j -= 1 }
+        add(.localPathLink, i, j)
+        return end
+    }
+
+    /// A Local Path Link between `"…"`, `„…“` or `“…”` on one line, without
+    /// the quotes. An unclosed pair is not a link.
+    private mutating func lexQuotedLocalPath(at i: Int, end: Int) -> Int? {
+        guard let closing = Char.closingQuote(for: c[i]), startsLocalPath(at: i + 1, end: end),
+              let close = c[(i + 1)..<end].firstIndex(of: closing) else { return nil }
+        add(.localPathLink, i + 1, close)
+        return close + 1
+    }
+
     /// A Tag is `#` followed by letters (diacritics included), digits, `-` and
     /// `_`, with at least one letter. It must not continue a word, so `C#`,
     /// `page#section` and `&#123;` are not Tags; `# Heading` is not one either
@@ -798,6 +836,7 @@ enum Char {
     static let plus: UInt16 = 0x2B
     static let dash: UInt16 = 0x2D
     static let dot: UInt16 = 0x2E
+    static let slash: UInt16 = 0x2F
     static let colon: UInt16 = 0x3A
     static let lt: UInt16 = 0x3C
     static let equals: UInt16 = 0x3D
@@ -814,6 +853,21 @@ enum Char {
     static let x: UInt16 = 0x78
     static let pipe: UInt16 = 0x7C
     static let tilde: UInt16 = 0x7E
+
+    static let quote: UInt16 = 0x22
+    static let leftDoubleQuote: UInt16 = 0x201C
+    static let rightDoubleQuote: UInt16 = 0x201D
+    static let lowDoubleQuote: UInt16 = 0x201E
+
+    /// The quote that closes a Local Path Link opened by `u`: `"…"`, `„…“`, `“…”`.
+    static func closingQuote(for u: UInt16) -> UInt16? {
+        switch u {
+        case quote: quote
+        case lowDoubleQuote: leftDoubleQuote
+        case leftDoubleQuote: rightDoubleQuote
+        default: nil
+        }
+    }
 
     static let trailingURLPunctuation: Set<UInt16> = Set("?!.,:*_~'\"".utf16)
     /// ASCII characters after which a `#` may start a Tag (besides whitespace and line start).
