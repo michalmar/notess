@@ -312,6 +312,12 @@ public final class MarkdownTextView: NSTextView {
     public var onOpenWebLink: ((URL) -> Void)? {
         didSet { refreshPointingHand() }
     }
+    /// Called with a Command-clicked Local Path Link; the editor never
+    /// resolves or opens the path itself. Without it paths are plain text.
+    public var onOpenLocalPath: ((LocalPathLink) -> Void)? {
+        didSet { refreshPointingHand() }
+    }
+    /// Read-only views open web and Local Path Links on an ordinary click.
     var opensWebLinksOnPlainClick = false
     /// Called with the normalised name of a clicked `#tag` when the button comes
     /// up; the click then does not move the caret. Without it Tags are plain text.
@@ -537,6 +543,7 @@ public final class MarkdownTextView: NSTextView {
             return
         }
         if openWebLink(with: event, at: convert(event.locationInWindow, from: nil)) { return }
+        if openLocalPath(with: event, at: convert(event.locationInWindow, from: nil)) { return }
         if beginTagClick(with: event, at: convert(event.locationInWindow, from: nil)) { return }
         super.mouseDown(with: event)
     }
@@ -599,6 +606,34 @@ public final class MarkdownTextView: NSTextView {
         }
         onOpenWebLink(url)
         return true
+    }
+
+    /// Activates a Local Path Link with the same gesture as a web link.
+    func openLocalPath(with event: NSEvent, at point: NSPoint) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.shift, .command, .option, .control])
+        guard event.clickCount == 1,
+              modifiers == .command || (modifiers.isEmpty && opensWebLinksOnPlainClick),
+              let onOpenLocalPath, let link = localPathLink(atPoint: point) else {
+            return false
+        }
+        onOpenLocalPath(link)
+        return true
+    }
+
+    /// The visible Local Path Link whose text lies under `point` (view coordinates), if any.
+    func localPathLink(atPoint point: NSPoint) -> LocalPathLink? {
+        guard onOpenLocalPath != nil, textStorage != nil else { return nil }
+        let links = cachedLocalPathLinks()
+        guard !links.isEmpty else { return nil }
+        let index = characterIndexForInsertion(at: point)
+        let candidates = [index, index - 1].filter { $0 >= 0 && $0 < (string as NSString).length }
+        for candidate in candidates where !headingFolding.hides(candidate) {
+            guard let link = links.first(where: { NSLocationInRange(candidate, $0.range) }),
+                  boxRect(NSRange(location: candidate, length: 1)).insetBy(dx: -2, dy: -2).contains(point)
+            else { continue }
+            return link
+        }
+        return nil
     }
 
     /// The wiki-link whose text lies under `point` (view coordinates), if any.

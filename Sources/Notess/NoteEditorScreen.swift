@@ -17,6 +17,8 @@ struct NoteEditorScreen: View {
     var backlinks: [Backlink] = []
     var onOpenWikiLink: (WikiLink) -> Void = { _ in }
     var onOpenWebLink: (URL) -> Void = { _ = SystemWebLinkOpener.open($0) }
+    /// Receives a Command-clicked Local Path Link; nil leaves paths as plain text.
+    var onOpenLocalPath: ((LocalPathLink) -> Void)?
     /// Receives the normalised name of a clicked Tag.
     var onOpenTag: ((String) -> Void)?
     var onCopyHeadingLink: ((NSRange) -> Void)?
@@ -47,6 +49,7 @@ struct NoteEditorScreen: View {
                 },
                 onOpenWikiLink: onOpenWikiLink,
                 onOpenWebLink: onOpenWebLink,
+                onOpenLocalPath: onOpenLocalPath,
                 onOpenTag: onOpenTag,
                 onCopyHeadingLink: onCopyHeadingLink,
                 isEditable: !document.isReadOnly,
