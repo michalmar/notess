@@ -714,8 +714,9 @@ struct MarkdownLineLexer {
     /// A Local Path Link between `"…"`, `„…“` or `“…”` on one line, without
     /// the quotes. An unclosed pair is not a link.
     private mutating func lexQuotedLocalPath(at i: Int, end: Int) -> Int? {
-        guard let closing = Char.closingQuote(for: c[i]), startsLocalPath(at: i + 1, end: end),
-              let close = c[(i + 1)..<end].firstIndex(of: closing) else { return nil }
+        guard let closing = Char.closingQuote(for: c[i]), i + 1 < end,
+              let close = c[(i + 1)..<end].firstIndex(of: closing),
+              startsLocalPath(at: i + 1, end: close) else { return nil }
         add(.localPathLink, i + 1, close)
         return close + 1
     }

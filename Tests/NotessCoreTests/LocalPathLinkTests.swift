@@ -44,6 +44,8 @@ struct LocalPathLinkTests {
         #expect(paths("./docs/a.md ../b.md docs/c.md ~user/x") == [])
         #expect(paths("file:///Users/me/a.html") == [])
         #expect(paths("„file:///Users/me/a.html“") == [])
+        #expect(paths("kořen je \"/\" a domov \"~/\"") == [])
+        #expect(paths("„/“ a “~/”") == [])
     }
 
     @Test("all quote pairs delimit a path without the quotes")
