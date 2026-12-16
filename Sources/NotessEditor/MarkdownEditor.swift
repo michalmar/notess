@@ -83,6 +83,7 @@ public struct MarkdownEditor: NSViewRepresentable {
     private let reveal: EditorReveal?
     private let onOpenWikiLink: ((WikiLink) -> Void)?
     private let onOpenWebLink: ((URL) -> Void)?
+    private let onOpenLocalPath: ((LocalPathLink) -> Void)?
     private let onOpenTag: ((String) -> Void)?
     private let onCopyHeadingLink: ((NSRange) -> Void)?
     private let onTextChange: (String) -> Void
@@ -103,6 +104,7 @@ public struct MarkdownEditor: NSViewRepresentable {
     ///     `initialText()` as one edit, keeping the caret and scroll position.
     ///   - fontName: The body font's PostScript name, or `"System"`.
     ///   - fontSize: The body font size to display, i.e. already scaled by any text zoom.
+    ///   - onOpenLocalPath: Receives a Command-clicked Local Path Link; nil leaves paths inert.
     ///   - onOpenTag: Receives the normalised name of a clicked `#tag`; nil leaves Tags inert.
     ///   - onMagnify: Receives the incremental magnification of a trackpad pinch over the editor.
     ///   - tagSuggestionSource: Saved Tags offered while typing a Tag; nil turns Tag completion off.
@@ -118,6 +120,7 @@ public struct MarkdownEditor: NSViewRepresentable {
         reveal: EditorReveal? = nil,
         onOpenWikiLink: ((WikiLink) -> Void)? = nil,
         onOpenWebLink: ((URL) -> Void)? = nil,
+        onOpenLocalPath: ((LocalPathLink) -> Void)? = nil,
         onOpenTag: ((String) -> Void)? = nil,
         onCopyHeadingLink: ((NSRange) -> Void)? = nil,
         isEditable: Bool = true,
@@ -143,6 +146,7 @@ public struct MarkdownEditor: NSViewRepresentable {
         self.reveal = reveal
         self.onOpenWikiLink = onOpenWikiLink
         self.onOpenWebLink = onOpenWebLink
+        self.onOpenLocalPath = onOpenLocalPath
         self.onOpenTag = onOpenTag
         self.onCopyHeadingLink = onCopyHeadingLink
         self.noteURL = noteURL
@@ -171,6 +175,7 @@ public struct MarkdownEditor: NSViewRepresentable {
         context.coordinator.onTextChange = onTextChange
         textView.onWikiLinkClick = onOpenWikiLink
         textView.onOpenWebLink = onOpenWebLink
+        textView.onOpenLocalPath = onOpenLocalPath
         textView.onTagClick = onOpenTag
         textView.onCopyHeadingLink = onCopyHeadingLink
         textView.onMagnify = onMagnify
@@ -185,6 +190,7 @@ public struct MarkdownEditor: NSViewRepresentable {
         guard let textView = scrollView.documentView as? MarkdownTextView else { return }
         textView.onWikiLinkClick = onOpenWikiLink
         textView.onOpenWebLink = onOpenWebLink
+        textView.onOpenLocalPath = onOpenLocalPath
         textView.onTagClick = onOpenTag
         textView.onCopyHeadingLink = onCopyHeadingLink
         textView.onMagnify = onMagnify

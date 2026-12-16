@@ -51,7 +51,8 @@ extension MarkdownTextView {
     /// those with an activation callback, outside code and image syntax (the
     /// same recognition `mouseDown` uses), not folded away, and on screen.
     private func linkPointingHandRects() -> [NSRect] {
-        guard textStorage != nil, onOpenWebLink != nil || onWikiLinkClick != nil || onTagClick != nil else { return [] }
+        guard textStorage != nil, onOpenWebLink != nil || onWikiLinkClick != nil || onTagClick != nil
+                || onOpenLocalPath != nil else { return [] }
         let links = interactiveLinkRanges()
         guard !links.isEmpty else { return [] }
 
@@ -85,6 +86,16 @@ extension MarkdownTextView {
         return (onOpenWebLink != nil ? linkCache.web : [])
             + (onWikiLinkClick != nil ? linkCache.wiki : [])
             + (onTagClick != nil ? cachedTags().map(\.range) : [])
+            + (onOpenLocalPath != nil ? cachedLocalPathLinks().map(\.range) : [])
+    }
+
+    /// The Local Path Links of the current text, parsed once per version of the text.
+    func cachedLocalPathLinks() -> [LocalPathLink] {
+        refreshLinkCache()
+        if let links = linkCache.localPaths { return links }
+        let links = LocalPathLink.links(in: string)
+        linkCache.localPaths = links
+        return links
     }
 
     /// The Tags of the current text, parsed once per version of the text.
@@ -132,4 +143,6 @@ struct LinkCache {
     var wiki: [NSRange] = []
     /// Parsed on first use, only while Tags are clickable.
     var tags: [NotessCore.Tag]?
+    /// Parsed on first use, only while Local Path Links are clickable.
+    var localPaths: [LocalPathLink]?
 }

@@ -235,7 +235,7 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate, NSTextLayoutMa
                 storage.addAttribute(.font, value: font(style.codeFont, size: size, traits: []), range: subrange)
             }
             storage.addAttribute(.backgroundColor, value: colors.codeBackground, range: range)
-        case .link:
+        case .link, .localPathLink:
             storage.addAttributes(
                 [.foregroundColor: colors.link, .underlineStyle: NSUnderlineStyle.single.rawValue],
                 range: range
