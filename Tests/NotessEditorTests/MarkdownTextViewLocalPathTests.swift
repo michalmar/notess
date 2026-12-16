@@ -68,15 +68,18 @@ struct MarkdownTextViewLocalPathTests {
         }
     }
 
-    @Test("Command-clicking a path asks to open it once and leaves the text unchanged")
+    @Test("Command-clicking a path asks to open it once and leaves the text and selection unchanged")
     func commandClickOpens() throws {
         let text = "Soubor: ~/Documents/Zpráva 2026.pdf\n"
         let harness = Harness(text)
+        let selection = NSRange(location: 0, length: 6)
+        harness.textView.setSelectedRange(selection)
 
         try harness.click("Zpráva", modifiers: .command)
 
         #expect(harness.opened.map(\.path) == ["~/Documents/Zpráva 2026.pdf"])
         #expect(harness.textView.string == text)
+        #expect(harness.textView.selectedRange() == selection)
     }
 
     @Test("a quoted path opens without its quotation marks")
@@ -102,7 +105,7 @@ struct MarkdownTextViewLocalPathTests {
     @Test("read-only views open a path on an ordinary click")
     func readOnlyPlainClick() throws {
         let harness = Harness("Cesta: /tmp/notes/plan.md")
-        harness.textView.opensWebLinksOnPlainClick = true
+        harness.textView.opensLinksOnPlainClick = true
 
         #expect(try harness.activates("plan", modifiers: []))
         #expect(harness.opened.map(\.path) == ["/tmp/notes/plan.md"])

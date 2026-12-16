@@ -5,11 +5,17 @@ extension AppModel {
     /// from the item at the path now. Failures only show an error: there is no
     /// fallback action, and the note is neither changed nor saved.
     func openLocalPath(_ path: String) async {
+        // The target check can stall on an unresponsive network or cloud
+        // volume, so it runs off the main actor to keep the window responsive.
+        let resolution = await Task.detached {
+            Result { () throws(LocalPathFailure) in try LocalPathTarget.action(forPath: path) }
+        }.value
         let action: LocalPathAction
-        do {
-            action = try LocalPathTarget.action(forPath: path)
-        } catch {
-            errorMessage = error.message
+        switch resolution {
+        case .success(let resolved):
+            action = resolved
+        case .failure(let failure):
+            errorMessage = failure.message
             return
         }
         do {

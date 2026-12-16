@@ -318,7 +318,7 @@ public final class MarkdownTextView: NSTextView {
         didSet { refreshPointingHand() }
     }
     /// Read-only views open web and Local Path Links on an ordinary click.
-    var opensWebLinksOnPlainClick = false
+    var opensLinksOnPlainClick = false
     /// Called with the normalised name of a clicked `#tag` when the button comes
     /// up; the click then does not move the caret. Without it Tags are plain text.
     public var onTagClick: ((String) -> Void)? {
@@ -597,11 +597,13 @@ public final class MarkdownTextView: NSTextView {
 
     /// Editable notes require Command+click; read-only timeline cards also
     /// accept an ordinary click.
-    func openWebLink(with event: NSEvent, at point: NSPoint) -> Bool {
+    private func isLinkActivation(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.shift, .command, .option, .control])
-        guard event.clickCount == 1,
-              modifiers == .command || (modifiers.isEmpty && opensWebLinksOnPlainClick),
-              let onOpenWebLink, let url = webLink(atPoint: point) else {
+        return event.clickCount == 1 && (modifiers == .command || (modifiers.isEmpty && opensLinksOnPlainClick))
+    }
+
+    func openWebLink(with event: NSEvent, at point: NSPoint) -> Bool {
+        guard isLinkActivation(event), let onOpenWebLink, let url = webLink(atPoint: point) else {
             return false
         }
         onOpenWebLink(url)
@@ -610,10 +612,7 @@ public final class MarkdownTextView: NSTextView {
 
     /// Activates a Local Path Link with the same gesture as a web link.
     func openLocalPath(with event: NSEvent, at point: NSPoint) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.shift, .command, .option, .control])
-        guard event.clickCount == 1,
-              modifiers == .command || (modifiers.isEmpty && opensWebLinksOnPlainClick),
-              let onOpenLocalPath, let link = localPathLink(atPoint: point) else {
+        guard isLinkActivation(event), let onOpenLocalPath, let link = localPathLink(atPoint: point) else {
             return false
         }
         onOpenLocalPath(link)

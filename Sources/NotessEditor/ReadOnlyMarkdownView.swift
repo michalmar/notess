@@ -13,7 +13,7 @@ extension MarkdownTextViewFactory {
         textView.attachHighlighter()
         textView.markdownStyle = style
         textView.isEditable = false
-        textView.opensWebLinksOnPlainClick = true
+        textView.opensLinksOnPlainClick = true
         textView.isSelectable = true
         textView.allowsUndo = false
         textView.usesFindBar = false

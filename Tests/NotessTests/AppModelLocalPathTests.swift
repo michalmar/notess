@@ -124,14 +124,17 @@ struct AppModelLocalPathTests {
         #expect(message.hasPrefix("Cestu „\(html.path)“ nelze otevřít: macOS akci odmítl"))
     }
 
-    @Test("Command-clicking a path in a note asks macOS once and leaves the note unchanged")
+    @Test("Command-clicking a path typed into an unsaved note asks macOS once without saving")
     func editorClickEndToEnd() async throws {
         let fixture = try LocalPathModelFixture()
         let report = try fixture.target("Zpráva 2026.html")
-        let text = "# Plán\n\nVýstup: „\(report.path)“\n"
-        try fixture.writeNote(text, to: "Notes/Plan.md")
+        let saved = "# Plán\n"
+        try fixture.writeNote(saved, to: "Notes/Plan.md")
         let model = fixture.makeModel()
         let document = try #require(model.openExistingNote(relativePath: "Notes/Plan.md"))
+        let text = saved + "\nVýstup: „\(report.path)“\n"
+        document.text = text
+        try #require(document.hasUnsavedChanges)
 
         let scrollView = MarkdownTextViewFactory.makeScrollView()
         let textView = scrollView.documentView as! MarkdownTextView
@@ -149,6 +152,8 @@ struct AppModelLocalPathTests {
         textView.onOpenLocalPath = { link in Task { await model.openLocalPath(link.path) } }
         window.makeKeyAndOrderFront(nil)
         window.contentView?.layoutSubtreeIfNeeded()
+        let selection = NSRange(location: 2, length: 4)
+        textView.setSelectedRange(selection)
 
         let range = (textView.string as NSString).range(of: "Zpráva")
         let screenRect = textView.firstRect(forCharacterRange: range, actualRange: nil)
@@ -174,8 +179,14 @@ struct AppModelLocalPathTests {
         try await Task.sleep(for: .milliseconds(50))
         #expect(fixture.opener.requests == [LocalPathAction(kind: .openInBrowser, url: URL(fileURLWithPath: report.path))])
         #expect(textView.string == text)
+        #expect(textView.selectedRange() == selection)
         #expect(document.text == text)
-        #expect(!document.hasUnsavedChanges)
+        #expect(document.hasUnsavedChanges)
+        let onDisk = try String(
+            contentsOf: fixture.rootURL.appending(path: "vault/Notes/Plan.md"),
+            encoding: .utf8
+        )
+        #expect(onDisk == saved)
         #expect(model.errorMessage == nil)
     }
 }
