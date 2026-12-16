@@ -95,6 +95,8 @@ final class AppModel {
     @ObservationIgnored let now: () -> Date
     /// Puts a copied Note Link on the clipboard; false when that failed.
     @ObservationIgnored let writeToClipboard: (String) -> Bool
+    /// Carries out Local Path Link actions through macOS.
+    @ObservationIgnored let localPathOpener: LocalPathOpener
     @ObservationIgnored private var watcher: VaultWatcher?
     @ObservationIgnored private var vaultReconciler: VaultReconciler?
     @ObservationIgnored private var backlinkGeneration = UUID()
@@ -137,6 +139,7 @@ final class AppModel {
         brainConversationStore: BrainConversationStore = BrainConversationStore(),
         moveToTrash: @escaping (URL) throws -> Void = FileTrash.moveToTrash,
         writeToClipboard: @escaping (String) -> Bool = NoteLinkClipboard.write,
+        localPathOpener: LocalPathOpener = .system,
         now: @escaping () -> Date = Date.init,
         calendar: @escaping () -> Calendar = { .current }
     ) {
@@ -151,6 +154,7 @@ final class AppModel {
         self.brainConversationStore = brainConversationStore
         self.now = now
         self.writeToClipboard = writeToClipboard
+        self.localPathOpener = localPathOpener
         self.taskOverview = TaskOverviewBrowser(now: now, calendar: calendar)
         if let saved = vaultLocationStore.savedVault() {
             open(saved)
