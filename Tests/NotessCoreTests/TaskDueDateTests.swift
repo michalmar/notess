@@ -34,7 +34,10 @@ struct TaskDueDateTests {
     @Test("missing, leap, impossible and conflicting dates are never guessed", arguments: [
         ("Bez data", TaskDueDate.State.missing),
         ("[2026-12-20] poslat", .valid(Day(year: 2026, month: 12, day: 20))),
-        ("📅 2026-12-20[2026-12-20]", .valid(Day(year: 2026, month: 12, day: 20))),
+        ("📅 2026-12-20[2026-12-20]", .invalid),
+        ("📅 2026-12-20[pozn]", .invalid),
+        ("Projít ~/Dokumenty/plán.md 📅 2026-12-20", .valid(Day(year: 2026, month: 12, day: 20))),
+        ("Zeptat se na /etc config [2026-12-20]", .valid(Day(year: 2026, month: 12, day: 20))),
         ("[2026-2-3] [zítra] [poznámka] 2026-12-20", .missing),
         ("[2026-02-30]", .invalid),
         ("[2026-12-20] [2026-12-21]", .invalid),

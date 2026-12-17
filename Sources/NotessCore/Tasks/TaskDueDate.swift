@@ -31,13 +31,15 @@ public struct TaskDueDate: Hashable, Sendable {
         let string = text as NSString
         let excluded = MarkdownSyntax.tokens(in: text).filter {
             switch $0.kind {
-            case .inlineCode, .codeBlock, .frontMatter, .link, .linkDestination, .wikiLink, .localPathLink, .image:
+            case .inlineCode, .codeBlock, .frontMatter, .link, .linkDestination, .wikiLink, .image:
                 true
             default:
                 false
             }
         }
-        let pattern = /\[([0-9]{4}-[0-9]{2}-[0-9]{2})\]|📅(?:[ \t]+([^\s📅\[]*))?/
+        // A calendar marker keeps its original value, brackets included, so its
+        // error evaluation is unchanged by the bracketed form.
+        let pattern = /\[([0-9]{4}-[0-9]{2}-[0-9]{2})\]|📅(?:[ \t]+([^\s📅]*))?/
         let markers = text.matches(of: pattern).compactMap { match -> Marker? in
             var range = NSRange(match.range, in: text)
             guard !excluded.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) else { return nil }
