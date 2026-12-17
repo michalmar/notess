@@ -6,23 +6,30 @@ import Testing
 @MainActor
 @Suite("Source Due Date chips")
 struct TaskDueDateChipTests {
-    @Test("a valid Due Date is a chip outside the edited line and its Markdown on it, with no text or Undo change")
-    func chipAndSourceTransitions() throws {
-        let source = "- [ ] Poslat nabídku 📅 2026-11-06\nkonec"
+    @Test("a valid Due Date is a chip outside the edited line and its Markdown on it, with no text or Undo change",
+          arguments: ["📅 2026-11-06", "[2026-11-06]"])
+    func chipAndSourceTransitions(date: String) throws {
+        let source = "- [ ] Poslat nabídku \(date) dnes\nkonec"
         let editor = try CheckboxEditor(source)
-        let marker = (source as NSString).range(of: "📅 2026-11-06")
+        let marker = (source as NSString).range(of: date)
 
         let chip = try #require(editor.chips.first)
         #expect(editor.chips.count == 1)
         #expect(chip.range == marker)
-        #expect(chip.label == Day(year: 2026, month: 11, day: 6).dueDateLabel)
-        #expect(!chip.label.contains("2026-11-06"))
+        if date == "[2026-11-06]" {
+            #expect(chip.label == "📅 2026-11-06")
+        } else {
+            #expect(chip.label == Day(year: 2026, month: 11, day: 6).dueDateLabel)
+            #expect(!chip.label.contains("2026-11-06"))
+        }
         let sourceRect = editor.textView.rect(forCharacterRange: marker)
         #expect(abs(chip.frame.minX - sourceRect.minX) < 1)
+        #expect(abs(chip.frame.maxX - sourceRect.maxX) < 1)
         #expect(abs(chip.frame.midY - sourceRect.midY) < 1)
         #expect(editor.checkboxes.count == 1)
 
         let drawnChip = editor.pixels(in: chip.frame)
+        #expect(!drawnChip.isEmpty)
         editor.textView.setSelectedRange(NSRange(location: marker.location + 3, length: 0))
         editor.layout()
         #expect(editor.chips.isEmpty, "entering the line shows the Markdown date")
@@ -37,8 +44,9 @@ struct TaskDueDateChipTests {
         #expect(!editor.undoManager.canUndo)
     }
 
-    @Test("typing, changing and deleting a date next to emoji, decomposed text and links is ordinary undoable editing")
-    func typedEdits() throws {
+    @Test("typing, changing and deleting a date next to emoji, decomposed text and links is ordinary undoable editing",
+          arguments: ["📅 2026-11-06", "[2026-11-06]"])
+    func typedEdits(date: String) throws {
         let task = "- [ ] 🧑‍💻 Cafe\u{301} [[Plán]] [web](https://x.cz)"
         let source = "\(task)\nkonec"
         let editor = try CheckboxEditor(source)
@@ -53,12 +61,12 @@ struct TaskDueDateChipTests {
         #expect(editor.chips.isEmpty)
 
         editor.textView.setSelectedRange(NSRange(location: end, length: 0))
-        for character in [" ", "📅", " ", "2026", "-11", "-06"] {
-            editor.event { editor.textView.insertText(character, replacementRange: editor.textView.selectedRange()) }
+        for character in " \(date)" {
+            editor.event { editor.textView.insertText(String(character), replacementRange: editor.textView.selectedRange()) }
             editor.layout()
             #expect(editor.chips.isEmpty, "the edited line shows its Markdown")
         }
-        let dated = "\(task) 📅 2026-11-06\nkonec"
+        let dated = "\(task) \(date)\nkonec"
         #expect(editor.textView.string == dated)
         let caret = editor.textView.selectedRange()
         #expect(caret == NSRange(location: (dated as NSString).range(of: "\n").location, length: 0))
@@ -66,14 +74,17 @@ struct TaskDueDateChipTests {
 
         editor.textView.setSelectedRange(away)
         editor.layout()
-        let marker = (dated as NSString).range(of: "📅 2026-11-06")
+        let marker = (dated as NSString).range(of: date)
+        let bracketed = date == "[2026-11-06]"
+        let originalLabel = bracketed ? "📅 2026-11-06" : Day(year: 2026, month: 11, day: 6).dueDateLabel
+        let editedLabel = bracketed ? "📅 2026-11-24" : Day(year: 2026, month: 11, day: 24).dueDateLabel
         #expect(editor.chips.map(\.range) == [marker])
-        #expect(editor.chips.first?.label == Day(year: 2026, month: 11, day: 6).dueDateLabel)
+        #expect(editor.chips.first?.label == originalLabel)
         let link = editor.textView.rect(forCharacterRange: (dated as NSString).range(of: "[web](https://x.cz)"))
         #expect(editor.chips.allSatisfy { !$0.frame.intersects(link) }, "the chip covers only its date")
 
         // Changing the date: select the day inside the Markdown and retype it.
-        let day = NSRange(location: marker.upperBound - 2, length: 2)
+        let day = (dated as NSString).range(of: "06", range: marker)
         editor.textView.setSelectedRange(day)
         editor.layout()
         #expect(editor.chips.isEmpty)
@@ -81,7 +92,7 @@ struct TaskDueDateChipTests {
         editor.event { editor.textView.insertText("24", replacementRange: day) }
         editor.textView.setSelectedRange(away)
         editor.layout()
-        #expect(editor.chips.first?.label == Day(year: 2026, month: 11, day: 24).dueDateLabel)
+        #expect(editor.chips.first?.label == editedLabel)
 
         // Removing it.
         let removal = NSRange(location: marker.location - 1, length: marker.length + 1)
@@ -96,13 +107,13 @@ struct TaskDueDateChipTests {
         editor.undoManager.undo()
         editor.textView.setSelectedRange(away)
         editor.layout()
-        #expect(editor.textView.string == "\(task) 📅 2026-11-24\nkonec")
-        #expect(editor.chips.first?.label == Day(year: 2026, month: 11, day: 24).dueDateLabel)
+        #expect(editor.textView.string == dated.replacingOccurrences(of: "-06", with: "-24"))
+        #expect(editor.chips.first?.label == editedLabel)
         editor.undoManager.undo()
         editor.textView.setSelectedRange(away)
         editor.layout()
         #expect(editor.textView.string == dated)
-        #expect(editor.chips.first?.label == Day(year: 2026, month: 11, day: 6).dueDateLabel)
+        #expect(editor.chips.first?.label == originalLabel)
         editor.undoManager.redo()
         editor.undoManager.redo()
         editor.textView.setSelectedRange(away)
@@ -122,16 +133,21 @@ struct TaskDueDateChipTests {
             - [ ] prázdné 📅
             - [ ] kód `📅 2026-11-06`
             text 📅 2026-11-06
-            - [ ] přestupný 📅 2028-02-29 a znovu 📅 2028-02-29
+            - [ ] [2026-02-30]
+            - [ ] [2026-11-06] 📅 2026-11-07
+            - [ ] `[2026-11-06]` [[2026-11-06]] [2026-11-06](https://x.cz)
+            text [2026-11-06]
+            - [ ] přestupný 📅 2028-02-29 a znovu [2028-02-29]
             konec
             """
         let editor = try CheckboxEditor(source)
         let string = source as NSString
         #expect(editor.chips.map(\.range) == [
             string.range(of: "📅 2028-02-29"),
-            string.range(of: "📅 2028-02-29", options: .backwards),
+            string.range(of: "[2028-02-29]"),
         ], "only the valid, consistent Task date gets chips")
-        #expect(editor.checkboxes.count == 6)
+        #expect(editor.chips.map(\.label) == [Day(year: 2028, month: 2, day: 29).dueDateLabel, "📅 2028-02-29"])
+        #expect(editor.checkboxes.count == 9)
 
         // Completing an impossible date turns it into a chip only once the line is left.
         let impossible = string.range(of: "2026-02-31")
@@ -145,14 +161,15 @@ struct TaskDueDateChipTests {
         #expect(editor.textView.string == source.replacingOccurrences(of: "2026-02-31", with: "2026-02-28"))
     }
 
-    @Test("caret movement, focus and style changes keep a real note clean, and a date edit is written only on save")
-    func explicitSave() throws {
+    @Test("caret movement, focus and style changes keep a real note clean, and a date edit is written only on save",
+          arguments: ["📅 2026-11-06", "[2026-11-06]"])
+    func explicitSave(date: String) throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "NotessDueDate-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appending(path: "2026-11-05.md")
-        let source = "# Den\n\n- [ ] zavolat 📅 2026-11-06\n"
-        let edited = "# Den\n\n- [ ] zavolat 📅 2026-11-09\n"
+        let source = "# Den\n\n- [ ] zavolat \(date)\n"
+        let edited = source.replacingOccurrences(of: "-06", with: "-09")
         try Data(source.utf8).write(to: url)
         let note = try NoteDocument.open(fileURL: url, newFileContent: "")
         let editor = try CheckboxEditor(note.text)
@@ -164,7 +181,7 @@ struct TaskDueDateChipTests {
             forName: NSText.didChangeNotification, object: editor.textView, queue: nil
         ) { _ in MainActor.assumeIsolated { changes += 1 } }
         defer { NotificationCenter.default.removeObserver(observer) }
-        let marker = (source as NSString).range(of: "📅 2026-11-06")
+        let marker = (source as NSString).range(of: date)
 
         for location in [0, marker.location + 4, 10, marker.upperBound, (source as NSString).length] {
             editor.textView.setSelectedRange(NSRange(location: location, length: 0))
@@ -188,7 +205,7 @@ struct TaskDueDateChipTests {
         #expect(changes == 0)
         #expect(try String(contentsOf: url, encoding: .utf8) == source)
 
-        let day = NSRange(location: marker.upperBound - 1, length: 1)
+        let day = (source as NSString).range(of: "6", options: .backwards, range: marker)
         editor.event { editor.textView.insertText("9", replacementRange: day) }
         #expect(note.text == edited)
         #expect(note.hasUnsavedChanges)
