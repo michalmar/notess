@@ -11,7 +11,8 @@
 ### Status and governing decisions
 
 Approved design, not an implementation. This document records the agreed first
-version of Tasks.
+version of Tasks and the bracketed Due Date extension approved on 2026-12-17.
+Approval of the extension does not mean it is implemented.
 
 [Markdown files remain the source of truth](adr/0002-markdown-files-are-source-of-truth.md),
 and [explicit saving with Cmd+S remains unchanged](adr/0003-explicit-save.md).
@@ -44,12 +45,13 @@ Keep the existing standard task-list syntax. Supported list markers are `-`,
 Bare `[ ]` in prose, or on a line without a list marker, does not acquire new
 Task semantics. Code examples are not Tasks.
 
-A Due Date is written manually in the Task's text as `📅 YYYY-MM-DD`, for example:
+A Due Date is written manually anywhere in the Task's text as `[YYYY-MM-DD]`
+or `📅 YYYY-MM-DD`, for example:
 
 ```markdown
 ## Schůzka s ACME
 
-- [ ] Poslat nabídku 📅 2026-11-06
+- [ ] Poslat nabídku [2026-11-06]
 - [x] Ověřit kontakty
 - [ ] Připravit podklady
   - [ ] Poslat klientovi 📅 2026-11-09
@@ -58,6 +60,12 @@ A Due Date is written manually in the Task's text as `📅 YYYY-MM-DD`, for exam
 The Markdown text is authoritative. Rendering a checkbox or date chip must not
 rewrite the note. Adding, changing or removing a Due Date is a manual text edit;
 there is no calendar picker or separate metadata editor.
+
+Both Due Date forms are equivalent. Existing emoji dates remain supported,
+without automatic conversion or migration. A standalone `[YYYY-MM-DD]` in an
+existing Task acquires Due Date semantics. Dates outside Tasks, bare dates
+without a marker, and dates inside code, Markdown links or wiki-links do not
+acquire Due Date semantics.
 
 ### Source context
 
@@ -108,15 +116,24 @@ instruction to hide a Task until that day. A Task due on 6 November becomes
 overdue on 7 November according to the current local calendar day. Classification
 must remain correct when the local day changes.
 
-The stored form is the unambiguous date `YYYY-MM-DD`. Display may use a compact,
-localized date, but the original date remains available in the source text.
+Both source forms require exactly four year digits, two month digits and two
+day digits, separated by hyphens. A bracketed date renders as `📅 YYYY-MM-DD`,
+without brackets; the original date and syntax remain available in the source.
 There are no times, notifications or recurring Tasks in this version.
 
 Do not silently correct, clamp or guess invalid dates. For an impossible date
-such as `📅 2026-02-31`, or conflicting Due Dates on one Task, keep the Task in
-the overview without assigning a valid Due Date and show **Neplatný termín**.
+such as `[2026-02-30]` or `📅 2026-02-31`, or conflicting Due Dates on one Task,
+keep the Task in the overview without assigning a valid Due Date and show
+**Neplatný termín**.
 An open Task with this error appears under **Bez termínu**. Keep the invalid
 source text unchanged rather than presenting it as a valid date chip.
+
+Repeated occurrences of the same valid date are allowed. Different dates on
+one Task conflict, including a mixture such as
+`[2026-12-20] 📅 2026-12-21`; neither form takes precedence.
+Only the exact `[YYYY-MM-DD]` shape is a bracketed Due Date candidate.
+Other bracket contents, such as `[2026-2-3]`, `[zítra]` or `[poznámka]`,
+remain ordinary text, not invalid Due Dates.
 
 ### Source-editor presentation
 
@@ -125,8 +142,12 @@ remain visible while typing. Completed Task text remains struck through.
 Toggling a checkbox changes the source Markdown and is undoable.
 
 Outside the currently edited line, show a valid Due Date as a compact date chip.
-When editing the line, make the original `📅 YYYY-MM-DD` text available for manual
-editing. The chip is a presentation of text, not a calendar control.
+For `[YYYY-MM-DD]`, automatically show the calendar icon and date as
+`📅 YYYY-MM-DD` so that recognition is visible without typing the icon.
+When editing the line, make the original `[YYYY-MM-DD]` or `📅 YYYY-MM-DD`
+text available for manual editing. Never insert the rendered icon into the
+source or give an invalid or conflicting Due Date the appearance of a valid
+date chip. The chip is a presentation of text, not a calendar control.
 
 Checkbox and text edits follow ordinary note editing, Undo and Cmd+S. Rendering
 must preserve surrounding Task text and unrelated Markdown. Existing read-only
@@ -166,7 +187,8 @@ position. There is no side-by-side source preview in this version.
 This version does not introduce standalone Tasks, separate project assignments,
 additional Task states, automatic parent-child completion, times, reminders or
 recurrence. It does not introduce a calendar picker, editing in the overview,
-continuous note saving or an alternative save workflow.
+date autocomplete, a new keyboard shortcut, continuous note saving or an
+alternative save workflow.
 
 ### Acceptance scenarios
 
@@ -181,6 +203,13 @@ tests.
 | A saved note is changed externally, or a saved Task is removed. | Refresh from persisted content without stale or duplicate rows. |
 | An open Task is overdue, due today, due later or undated. | Place it in the correct filter and group using the current local day. |
 | A Due Date contains an impossible date or conflicting dates. | Retain the Task with a visible error; do not invent a valid date. |
+| A Task contains `[2026-12-20]` anywhere in its text. | Recognize the Due Date using the same overview behavior as `📅 2026-12-20`. |
+| A Task contains an existing `📅 YYYY-MM-DD` Due Date. | Preserve its behavior and source syntax without migration. |
+| `[2026-12-20]` occurs outside a Task, in code, in `[2026-12-20](https://example.com)` or in `[[2026-12-20]]`. | Do not recognize that occurrence as a Due Date; preserve code and link behavior. |
+| A Task repeats the same valid date using either or both forms. | Accept the date without a conflict. |
+| A Task contains `[2026-12-20] 📅 2026-12-21`. | Show **Neplatný termín** without selecting either date. |
+| A Task contains `[2026-02-30]`. | Show **Neplatný termín**; do not render a valid date chip. |
+| A Task contains `[2026-2-3]`, `[zítra]`, `[poznámka]` or a bare `2026-12-20`. | Keep that text without assigning a Due Date or a date error from it. |
 | Two Tasks have the same text. | Keep separate rows with distinguishable source context and correct targets. |
 | A parent is completed while a child remains open. | The child remains open and visible, with its parent as context. |
 | A user clicks a Task in the overview. | Open the exact source occurrence; do not change its state or date. |
@@ -188,4 +217,5 @@ tests.
 | The user returns from a source note to the overview. | Restore the selected filter and scroll position. |
 | A source checkbox is toggled and then undone. | Restore the original Markdown; neither operation saves before Cmd+S. |
 | A Task line enters or leaves editing. | Switch date presentation without changing the saved Markdown or checkbox availability. |
+| A Task contains `[2026-01-01]` and its line is not being edited. | Render `📅 2026-01-01` without brackets; editing reveals the original `[2026-01-01]`, which remains unchanged in the source. |
 | A Task is completed and saved. | Remove it from open filters, retain it in the source and show it under Splněné. |

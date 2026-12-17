@@ -32,6 +32,42 @@ final class TaskOverviewBrowserTests {
         return tasks.map(\.text)
     }
 
+    @Test("an existing index resolves both date forms together and refreshes saved changes at local day boundaries")
+    func bracketedDeadlines() async throws {
+        try vault.write("""
+            Mimo úkol [2026-12-20]
+            - [ ] [2026-12-20] Poslat
+            - [ ] Zavolat 📅 2026-12-20
+            - [ ] Ověřit [2026-12-20] 📅 2026-12-20
+            - [ ] Spor 📅 2026-12-20 [2026-12-21]
+            - [ ] Chyba [2026-02-30]
+            """, to: "Plán.md")
+        _ = try await makeIndex()
+        let index = SearchIndex(vault: vault.vault, databaseURL: databaseURL)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Prague"))
+        var now = ISO8601DateFormatter().date(from: "2026-12-19T22:59:59Z")!
+        let browser = TaskOverviewBrowser(now: { now }, calendar: { calendar })
+        browser.connect(index)
+        let dated = ["[2026-12-20] Poslat", "Zavolat 📅 2026-12-20", "Ověřit [2026-12-20] 📅 2026-12-20"]
+        await browser.select(.upcoming)
+        #expect(texts(browser) == dated)
+        now = ISO8601DateFormatter().date(from: "2026-12-19T23:00:00Z")!
+        await browser.select(.today)
+        #expect(texts(browser) == dated)
+        now = ISO8601DateFormatter().date(from: "2026-12-20T23:00:00Z")!
+        await browser.select(.overdue)
+        #expect(texts(browser) == dated)
+        await browser.select(.undated)
+        #expect(texts(browser) == ["Otevřený", "Spor 📅 2026-12-20 [2026-12-21]", "Chyba [2026-02-30]"])
+        #expect(browser.groups.first?.tasks.map(\.dueDate.state) == [.missing, .invalid, .invalid])
+
+        try vault.write("- [ ] Poslat [2026-12-21]\n", to: "Plán.md")
+        try await index.update(relativePaths: ["Plán.md"])
+        await browser.select(.today)
+        #expect(texts(browser) == ["Poslat [2026-12-21]"])
+    }
+
     @Test("the default list groups deadlines in urgency order, retaining the selected time filter and row across midnight")
     func calendarRollover() async throws {
         try vault.write("""

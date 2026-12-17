@@ -1,7 +1,7 @@
 import AppKit
 import NotessCore
 
-/// Compact localized chips over valid Task Due Dates (`📅 YYYY-MM-DD`), using
+/// Compact chips over valid Task Due Dates in either source form, using
 /// the same interpretation as saved Task queries (`TaskDueDate`).
 ///
 /// A chip is an overlay of the unchanged source, like `TaskCheckboxes`: it
@@ -57,12 +57,12 @@ final class TaskDueDateChips {
             let dueDate = TaskDueDate.parse(in: string.substring(with: text), offset: text.location)
             guard case .valid(let day) = dueDate.state else { return }
             for marker in dueDate.markers {
-                place(marker, label: day.dueDateLabel, isCompleted: value as? Bool == true, in: textView)
+                place(marker, day: day, isCompleted: value as? Bool == true, in: textView)
             }
         }
     }
 
-    private func place(_ marker: TaskDueDate.Marker, label: String, isCompleted: Bool, in textView: MarkdownTextView) {
+    private func place(_ marker: TaskDueDate.Marker, day: Day, isCompleted: Bool, in textView: MarkdownTextView) {
         // A marker split over two lines keeps its source rather than a chip in one of them.
         let frames = textView.segmentFrames(of: marker.range)
         guard frames.count == 1, let frame = frames.first?.integral,
@@ -78,7 +78,8 @@ final class TaskDueDateChips {
         }
         let style = textView.markdownStyle
         view.range = marker.range
-        view.label = label
+        view.isBracketed = marker.isBracketed
+        view.label = marker.isBracketed ? "📅 \(day.isoString)" : day.dueDateLabel
         view.toolTip = marker.rawValue
         view.font = NSFont(descriptor: style.font.fontDescriptor, size: style.font.pointSize * 0.85) ?? style.font
         view.tint = isCompleted ? style.colors.completedTask : style.colors.task
@@ -102,6 +103,7 @@ final class TaskDueDateChips {
 private final class TaskDueDateChipView: NSView {
     weak var textView: MarkdownTextView?
     var range = NSRange(location: 0, length: 0)
+    var isBracketed = false
     var label = ""
     var font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
     var tint = NSColor.secondaryLabelColor
@@ -123,6 +125,16 @@ private final class TaskDueDateChipView: NSView {
         NSBezierPath(roundedRect: pill, xRadius: height / 2, yRadius: height / 2).fill()
 
         var content = pill.insetBy(dx: min(4, pill.width / 8), dy: 0)
+        if isBracketed, let context = NSGraphicsContext.current?.cgContext {
+            // Fit the entire calendar and ISO date into the narrower source span.
+            let scale = min(1, content.width / size.width, content.height / size.height)
+            context.saveGState()
+            context.translateBy(x: content.midX, y: content.midY)
+            context.scaleBy(x: scale, y: scale)
+            text.draw(at: NSPoint(x: -size.width / 2, y: -size.height / 2))
+            context.restoreGState()
+            return
+        }
         let icon = NSImage(systemSymbolName: "calendar", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: font.pointSize * 0.9, weight: .regular)
                 .applying(.init(paletteColors: [tint])))
