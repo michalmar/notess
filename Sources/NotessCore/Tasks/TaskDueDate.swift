@@ -43,6 +43,7 @@ public struct TaskDueDate: Hashable, Sendable {
         let markers = text.matches(of: pattern).compactMap { match -> Marker? in
             var range = NSRange(match.range, in: text)
             guard !excluded.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) else { return nil }
+            if match.1 != nil, isEscapedOrReferenceLabel(range, in: string) { return nil }
             var candidate = String(match.1 ?? match.2 ?? "")
             while let last = candidate.last, ".,;!?)]}".contains(last) {
                 candidate.removeLast()
@@ -63,6 +64,27 @@ public struct TaskDueDate: Hashable, Sendable {
             state = .invalid
         }
         return TaskDueDate(state: state, markers: markers)
+    }
+
+    /// Markdown reads `\[YYYY-MM-DD]` as literal text, and `[text][YYYY-MM-DD]`,
+    /// `[YYYY-MM-DD][label]` and `[YYYY-MM-DD][]` as reference links. Adjacent
+    /// bracketed dates, such as `[2026-12-20][2026-12-20]`, remain two candidates.
+    private static func isEscapedOrReferenceLabel(_ range: NSRange, in string: NSString) -> Bool {
+        var backslashes = 0
+        while range.location > backslashes, string.character(at: range.location - backslashes - 1) == 0x5C {
+            backslashes += 1
+        }
+        if backslashes % 2 == 1 { return true }
+        let date = /[0-9]{4}-[0-9]{2}-[0-9]{2}/
+        let before = string.substring(to: range.location)
+        if let label = before.firstMatch(of: /\[([^\[\]]*)\]$/), label.1.wholeMatch(of: date) == nil {
+            return true
+        }
+        let after = string.substring(from: range.upperBound)
+        if let label = after.prefixMatch(of: /\[([^\[\]]*)\]/), label.1.wholeMatch(of: date) == nil {
+            return true
+        }
+        return false
     }
 
     private static func parseDay(_ text: String) -> Day? {
