@@ -16,8 +16,42 @@ struct TaskDueDateTests {
         #expect(marker.day == Day(year: 2026, month: 11, day: 6))
     }
 
+    @Test("bracketed and calendar dates share one deadline and retain their exact UTF-16 ranges")
+    func bracketedMarkers() {
+        let prefix = "# 📓\n- [ ] "
+        let text = "🧑‍💻 Cafe\u{301} [2024-02-29], znovu 📅 2024-02-29 a [2024-02-29]."
+        let dueDate = TaskDueDate.parse(in: text, offset: prefix.utf16.count)
+        let document = (prefix + text) as NSString
+
+        #expect(dueDate.state == .valid(Day(year: 2024, month: 2, day: 29)))
+        #expect(dueDate.markers.map(\.range) == [
+            document.range(of: "[2024-02-29]"), document.range(of: "📅 2024-02-29"),
+            document.range(of: "[2024-02-29]", options: .backwards),
+        ])
+        #expect(dueDate.markers.map(\.rawValue) == ["[2024-02-29]", "📅 2024-02-29", "[2024-02-29]"])
+    }
+
     @Test("missing, leap, impossible and conflicting dates are never guessed", arguments: [
         ("Bez data", TaskDueDate.State.missing),
+        ("[2026-12-20] poslat", .valid(Day(year: 2026, month: 12, day: 20))),
+        ("📅 2026-12-20[2026-12-20]", .invalid),
+        ("\\[2026-12-20] poslat", .missing),
+        ("\\\\[2026-12-20] poslat", .valid(Day(year: 2026, month: 12, day: 20))),
+        ("[Report][2026-12-21] [2026-12-20][report] [2026-12-22][] [2026-12-20]", .valid(Day(year: 2026, month: 12, day: 20))),
+        ("[Report] [2026-12-20][2026-12-20]", .valid(Day(year: 2026, month: 12, day: 20))),
+        ("[2026-12-20][2026-12-21]", .invalid),
+        ("📅 2026-12-20[pozn]", .invalid),
+        ("Projít ~/Dokumenty/plán.md 📅 2026-12-20", .valid(Day(year: 2026, month: 12, day: 20))),
+        ("Zeptat se na /etc config [2026-12-20]", .valid(Day(year: 2026, month: 12, day: 20))),
+        ("[2026-2-3] [zítra] [poznámka] 2026-12-20", .missing),
+        ("[2026-02-30]", .invalid),
+        ("[2026-12-20] [2026-12-21]", .invalid),
+        ("[2026-12-20] 📅 2026-12-21", .invalid),
+        ("📅 2026-12-20 [2026-02-30]", .invalid),
+        ("[2026-12-20] 📅 zítra", .invalid),
+        ("`[2026-12-20]` [[2026-12-20]] [2026-12-20](https://example.com)", .missing),
+        ("[Plán [2026-02-30]](https://example.com/[2026-12-21]) [2026-12-20]", .valid(Day(year: 2026, month: 12, day: 20))),
+        ("[📅 2026-01-01](https://example.com) [[📅 2026-02-01]]", .missing),
         ("📅 2024-02-29", .valid(Day(year: 2024, month: 2, day: 29))),
         ("📅 2000-02-29", .valid(Day(year: 2000, month: 2, day: 29))),
         ("📅 1900-02-29", .invalid),
